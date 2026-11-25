@@ -102,7 +102,7 @@ The Kunpeng TensorFlow ANNC (Accelerated Neural Network Compiler) static graph f
 1. Start the server.
 
     ```bash
-    numactl -N 0  ANNC_FUSED_ALL=1 /path/to/serving/bazel-bin/tensorflow_serving/model_servers/tensorflow_model_server --port=8889 --model_name=deepfm --model_base_path=/path/to/model_zoo/models/deepfm
+    ANNC_FUSED_ALL=1 numactl -N 0 /path/to/serving/bazel-bin/tensorflow_serving/model_servers/tensorflow_model_server --port=8889 --model_name=deepfm --model_base_path=/path/to/model_zoo/models/deepfm
     ```
 
     >![icon note](public_sys-resources/icon-note.gif) **NOTE:**
