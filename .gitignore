@@ -43,3 +43,7 @@ gradleBuild
 Podfile.lock
 Pods
 xcuserdata
+
+# KDNN sources come from the KDNN repo; only the adapter layer is tracked here.
+/third_party/KDNN/include/
+/third_party/KDNN/src/
