@@ -57,6 +57,14 @@ def _execute_and_check_ret_code(repo_ctx, cmd_and_args):
             result.stderr,
         ))
 
+# Applies the patch_cmds attribute: each entry is a shell command run from the
+# repository root. Goes through the same two helpers as _apply_patch so Windows
+# hosts get a shell, each command is bounded by the same timeout, and both
+# stdout and stderr are reported when it fails.
+def _apply_patch_cmds(ctx):
+    for patch_cmd in ctx.attr.patch_cmds:
+        _execute_and_check_ret_code(ctx, _wrap_bash_cmd(ctx, ["bash", "-c", patch_cmd]))
+
 def _repos_are_siblings():
     return Label("@foo//bar").workspace_root.startswith("../")
 
@@ -102,6 +110,7 @@ def _tf_http_archive(ctx):
             _apply_delete(ctx, ctx.attr.delete)
         if ctx.attr.patch_file != None:
             _apply_patch(ctx, ctx.attr.patch_file)
+        _apply_patch_cmds(ctx)
 
     if use_syslib and ctx.attr.system_build_file != None:
         # Use BUILD.bazel to avoid conflict with third party projects with
@@ -130,6 +139,7 @@ tf_http_archive = repository_rule(
         "type": attr.string(),
         "delete": attr.string_list(),
         "patch_file": attr.label(),
+        "patch_cmds": attr.string_list(),
         "build_file": attr.label(),
         "system_build_file": attr.label(),
         "system_link_files": attr.string_dict(),
@@ -181,6 +191,7 @@ def _third_party_http_archive(ctx):
             _apply_delete(ctx, ctx.attr.delete)
         if ctx.attr.patch_file != None:
             _apply_patch(ctx, ctx.attr.patch_file)
+        _apply_patch_cmds(ctx)
         ctx.symlink(Label(ctx.attr.build_file), buildfile_path)
 
     link_dict = {}
@@ -209,6 +220,7 @@ third_party_http_archive = repository_rule(
         "strip_prefix": attr.string(),
         "type": attr.string(),
         "delete": attr.string_list(),
+        "patch_cmds": attr.string_list(),
         "build_file": attr.string(mandatory = True),
         "system_build_file": attr.string(mandatory = False),
         "patch_file": attr.label(),

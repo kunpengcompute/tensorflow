@@ -163,6 +163,21 @@ def tf_repositories(path_prefix = "", tf_repo_name = ""):
             "https://storage.googleapis.com/mirror.tensorflow.org/github.com/abseil/abseil-cpp/archive/43ef2148c0936ebf7cb4be6b19927a9d9d145b8f.tar.gz",
             "https://github.com/abseil/abseil-cpp/archive/43ef2148c0936ebf7cb4be6b19927a9d9d145b8f.tar.gz",
         ],
+        # absl 43ef2148 uses std::numeric_limits without including <limits>.
+        # libstdc++ used to pull the header in transitively, the gcc 12 based
+        # toolchain does not ("'numeric_limits' is not a member of 'std'").
+        # Idempotent, and fails loudly if the anchor has moved: a silent no-op
+        # here only surfaces much later as a compile error.
+        patch_cmds = [
+            "f=absl/synchronization/internal/graphcycles.cc; " +
+            "grep -q '#include <limits>' \"$f\" && exit 0; " +
+            "grep -q '#include <algorithm>' \"$f\" || " +
+            "{ echo \"absl: no '#include <algorithm>' anchor in $f\" >&2; exit 1; }; " +
+            "sed -i.bak '/#include <algorithm>/a #include <limits>' \"$f\"; rc=$?; rm -f \"$f.bak\"; " +
+            "if [ $rc -ne 0 ]; then echo \"absl: sed failed on $f\" >&2; exit 1; fi; " +
+            "grep -q '#include <limits>' \"$f\" || " +
+            "{ echo \"absl: <limits> not inserted into $f\" >&2; exit 1; }",
+        ],
     )
 
     tf_http_archive(
@@ -514,6 +529,22 @@ def tf_repositories(path_prefix = "", tf_repo_name = ""):
         sha256 = "67a6c26db56f345f7cee846e681db2c23f919eba46dd639b09462d1b6203d28c",
         strip_prefix = "grpc-4566c2a29ebec0835643b972eb99f4306c4234a3",
         system_build_file = clean_dep("//third_party/systemlibs:grpc.BUILD"),
+        # Rename grpc's TU-local gettid() to gettid_sys() so it does not clash
+        # with glibc >= 2.30's own gettid() ("ambiguating new declaration of
+        # 'long int gettid()'"). Idempotent: the \b boundary plus the
+        # gettid_sys_sys collapse means a tarball that already carries
+        # gettid_sys is left untouched.
+        patch_cmds = [
+            "for f in src/core/lib/gpr/log_linux.cc " +
+            "src/core/lib/gpr/log_posix.cc " +
+            "src/core/lib/iomgr/ev_epollex_linux.cc; do " +
+            "if [ ! -f \"$f\" ]; then echo \"grpc: $f not found\" >&2; exit 1; fi; " +
+            "sed -i.bak 's/\\bgettid(/gettid_sys(/g; s/gettid_sys_sys(/gettid_sys(/g' \"$f\"; rc=$?; rm -f \"$f.bak\"; " +
+            "if [ $rc -ne 0 ]; then echo \"grpc: sed failed on $f\" >&2; exit 1; fi; " +
+            "if grep -q 'gettid(' \"$f\"; then " +
+            "echo \"grpc: gettid( still present in $f\" >&2; exit 1; fi; " +
+            "done",
+        ],
         urls = [
             "https://storage.googleapis.com/mirror.tensorflow.org/github.com/grpc/grpc/archive/4566c2a29ebec0835643b972eb99f4306c4234a3.tar.gz",
             "https://github.com/grpc/grpc/archive/4566c2a29ebec0835643b972eb99f4306c4234a3.tar.gz",
