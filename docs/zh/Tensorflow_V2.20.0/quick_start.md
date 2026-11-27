@@ -5,7 +5,7 @@
 1. 获取鲲鹏TensorFlow补丁仓。
 
    ```bash
-   git clone -b master https://gitcode.com/boostkit/tensorflow.git kunpeng-tensorflow
+   git clone -b master_for_poc_261230 https://gitcode.com/boostkit/tensorflow.git kunpeng-tensorflow
    cd kunpeng-tensorflow
    ```
 

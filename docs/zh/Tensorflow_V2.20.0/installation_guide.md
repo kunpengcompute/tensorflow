@@ -113,7 +113,7 @@ TensorFlow V2.20.0使用官方指定的Bazel 7.4.1构建。Bazel安装方法请�
 1. 下载补丁仓并获取官方TensorFlow基线。
 
    ```bash
-   git clone -b master https://gitcode.com/boostkit/tensorflow.git kunpeng-tensorflow
+   git clone -b master_for_poc_261230 https://gitcode.com/boostkit/tensorflow.git kunpeng-tensorflow
    cd kunpeng-tensorflow
    git remote add tensorflow-upstream https://github.com/tensorflow/tensorflow.git
    git fetch tensorflow-upstream refs/tags/v2.20.0:refs/tags/v2.20.0
