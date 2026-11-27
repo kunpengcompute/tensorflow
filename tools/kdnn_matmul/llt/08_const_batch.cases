@@ -1,0 +1,11 @@
+# Const-RHS BatchMatMulV2 cases: kBatchMatMul kind of the prepack cache.
+# Eligible: batch rank 2..5, m>=16, total elements>=1024. Note: SVE-default
+# profiles may hit this machine's pre-existing batch SIGILL (see
+# 02_batch_broadcast); NEON and plain profiles cover the build/lookup.
+--a_shape=2x16x32 --b_shape=2x32x33 
+--a_shape=3x17x33 --b_shape=3x33x35 
+--a_shape=2x1x17x33 --b_shape=1x3x33x35 
+# Ineligible batch variants.
+--a_shape=2x15x33 --b_shape=2x33x35 
+--a_shape=2x16x8 --b_shape=2x8x16 
+--a_shape=2x16x33 --b_shape=2x33x35 --trans_b=1 

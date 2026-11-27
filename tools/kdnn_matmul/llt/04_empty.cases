@@ -1,0 +1,11 @@
+# FP32 functional cases. Run with --mode=check; shape is physical storage.
+--a_shape=0x33 --b_shape=33x35
+--a_shape=17x33 --b_shape=33x0
+--a_shape=17x0 --b_shape=0x35
+--a_shape=0x0 --b_shape=0x0
+--a_shape=0x17x33 --b_shape=1x33x35
+--a_shape=1x17x33 --b_shape=0x33x35
+--a_shape=2x0x17x33 --b_shape=1x1x33x35
+--a_shape=2x17x0 --b_shape=1x0x35
+--a_shape=2x3x0x33 --b_shape=33x35
+--a_shape=2x1x3x17x33 --b_shape=1x4x1x33x0

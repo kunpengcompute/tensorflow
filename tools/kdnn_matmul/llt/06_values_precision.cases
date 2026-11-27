@@ -1,0 +1,34 @@
+# FP32 functional cases. Run with --mode=check; shape is physical storage.
+--a_shape=17x33 --b_shape=33x35 --data=zeros --error_bound=absrel --atol=0 --rtol=0
+--a_shape=2x1x17x33 --b_shape=1x3x33x35 --data=zeros --error_bound=absrel --atol=0 --rtol=0
+--a_shape=2x1x3x17x33 --b_shape=33x35 --data=zeros --error_bound=absrel --atol=0 --rtol=0
+--a_shape=17x33 --b_shape=33x35 --data=zeros --error_bound=absrel --atol=0 --rtol=0 --trans_a=1 --trans_b=1
+--a_shape=17x33 --b_shape=33x35 --data=zeros --error_bound=absrel --atol=0 --rtol=0 --post_ops=bias_relu
+--a_shape=17x33 --b_shape=33x35 --data=ones --error_bound=absrel --atol=0 --rtol=0
+--a_shape=2x1x17x33 --b_shape=1x3x33x35 --data=ones --error_bound=absrel --atol=0 --rtol=0
+--a_shape=2x1x3x17x33 --b_shape=33x35 --data=ones --error_bound=absrel --atol=0 --rtol=0
+--a_shape=17x33 --b_shape=33x35 --data=ones --error_bound=absrel --atol=0 --rtol=0 --trans_a=1 --trans_b=1
+--a_shape=17x33 --b_shape=33x35 --data=ones --error_bound=absrel --atol=0 --rtol=0 --post_ops=bias_relu
+--a_shape=17x33 --b_shape=33x35 --data=identity --error_bound=absrel --atol=0 --rtol=0
+--a_shape=2x1x17x33 --b_shape=1x3x33x35 --data=identity --error_bound=absrel --atol=0 --rtol=0
+--a_shape=2x1x3x17x33 --b_shape=33x35 --data=identity --error_bound=absrel --atol=0 --rtol=0
+--a_shape=17x33 --b_shape=33x35 --data=identity --error_bound=absrel --atol=0 --rtol=0 --trans_a=1 --trans_b=1
+--a_shape=17x33 --b_shape=33x35 --data=identity --error_bound=absrel --atol=0 --rtol=0 --post_ops=bias_relu
+--a_shape=17x33 --b_shape=33x35 --data=alternating --error_bound=absrel --atol=0 --rtol=0
+--a_shape=2x1x17x33 --b_shape=1x3x33x35 --data=alternating --error_bound=absrel --atol=0 --rtol=0
+--a_shape=2x1x3x17x33 --b_shape=33x35 --data=alternating --error_bound=absrel --atol=0 --rtol=0
+--a_shape=17x33 --b_shape=33x35 --data=alternating --error_bound=absrel --atol=0 --rtol=0 --trans_a=1 --trans_b=1
+--a_shape=17x33 --b_shape=33x35 --data=alternating --error_bound=absrel --atol=0 --rtol=0 --post_ops=bias_relu
+--a_shape=17x33 --b_shape=33x35 --data=scaled
+--a_shape=2x1x17x33 --b_shape=1x3x33x35 --data=scaled
+--a_shape=2x1x3x17x33 --b_shape=33x35 --data=scaled
+--a_shape=17x33 --b_shape=33x35 --data=scaled --trans_a=1 --trans_b=1
+--a_shape=2x1 --b_shape=1x3 --atol=0 --rtol=0
+--a_shape=2x4095 --b_shape=4095x3 --atol=0 --rtol=0
+--a_shape=2x4096 --b_shape=4096x3 --atol=0 --rtol=0
+--a_shape=2x4097 --b_shape=4097x3 --atol=0 --rtol=0
+--a_shape=2x8192 --b_shape=8192x3 --atol=0 --rtol=0
+--a_shape=2x17x257 --b_shape=1x257x35 --seed=0
+--a_shape=2x17x257 --b_shape=1x257x35 --seed=7
+--a_shape=2x17x257 --b_shape=1x257x35 --seed=42
+--a_shape=2x17x257 --b_shape=1x257x35 --seed=999

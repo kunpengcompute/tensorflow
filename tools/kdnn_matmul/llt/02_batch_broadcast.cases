@@ -1,0 +1,23 @@
+# FP32 functional cases. Run with --mode=check; shape is physical storage.
+--a_shape=2x17x33 --b_shape=2x33x35 --trans_a=0 --trans_b=0
+--a_shape=2x17x33 --b_shape=2x33x35 --trans_a=0 --trans_b=1
+--a_shape=2x17x33 --b_shape=2x33x35 --trans_a=1 --trans_b=0
+--a_shape=2x17x33 --b_shape=2x33x35 --trans_a=1 --trans_b=1
+--a_shape=2x3x17x33 --b_shape=2x3x33x35 --trans_a=0 --trans_b=0
+--a_shape=2x3x17x33 --b_shape=2x3x33x35 --trans_a=0 --trans_b=1
+--a_shape=2x3x17x33 --b_shape=2x3x33x35 --trans_a=1 --trans_b=0
+--a_shape=2x3x17x33 --b_shape=2x3x33x35 --trans_a=1 --trans_b=1
+--a_shape=2x1x3x17x33 --b_shape=2x1x3x33x35 --trans_a=0 --trans_b=0
+--a_shape=2x1x3x17x33 --b_shape=2x1x3x33x35 --trans_a=0 --trans_b=1
+--a_shape=2x1x3x17x33 --b_shape=2x1x3x33x35 --trans_a=1 --trans_b=0
+--a_shape=2x1x3x17x33 --b_shape=2x1x3x33x35 --trans_a=1 --trans_b=1
+--a_shape=2x3x17x33 --b_shape=33x35
+--a_shape=17x33 --b_shape=2x3x33x35
+--a_shape=2x1x17x33 --b_shape=1x3x33x35
+--a_shape=1x3x17x33 --b_shape=2x1x33x35
+--a_shape=2x1x3x17x33 --b_shape=1x4x1x33x35
+--a_shape=2x3x17x33 --b_shape=3x33x35
+--a_shape=3x17x33 --b_shape=2x3x33x35
+--a_shape=1x1x1x17x33 --b_shape=33x35
+--a_shape=17x33 --b_shape=1x1x1x33x35
+--a_shape=1x17x33 --b_shape=1x33x35
