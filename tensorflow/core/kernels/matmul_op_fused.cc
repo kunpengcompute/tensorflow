@@ -40,6 +40,10 @@ limitations under the License.
 #include "tensorflow/core/kernels/fused_eigen_output_kernels.h"
 #include "tensorflow/core/util/tensor_format.h"
 
+#if defined(ENABLE_KDNN)
+#include "kdnn_adapter.h"
+#endif
+
 #if defined(TENSORFLOW_USE_CUSTOM_CONTRACTION_KERNEL)
 #include "tensorflow/core/kernels/eigen_contraction_kernel.h"
 #endif
@@ -59,11 +63,35 @@ struct LaunchFusedMatMulOp {
 
 template <typename T>
 struct LaunchFusedMatMulOp<CPUDevice, T> {
+#if defined(ENABLE_KDNN)
+  // Set by FusedMatMulOp::Compute; the cache is owned by the OpKernel so
+  // prepacked weights live as long as the model.
+  kdnn_prepack::PackedWeightsCache* kdnn_prepack_cache = nullptr;
+#endif
+
   void operator()(
       OpKernelContext* context, const Tensor& a, const Tensor& b,
       const Eigen::array<Eigen::IndexPair<Eigen::DenseIndex>, 1>& dim_pair,
       FusedComputationType fusion, const FusedComputationArgs& fusion_args,
       Tensor* output) {
+// KDNN fused GEMM path. Only kBiasAdd and kBiasAddWithRelu are mapped:
+// the KDNN adapter exposes only RELU as a post-op (no RELU6 / ELU), so
+// the other FusedComputationType values fall through to Eigen below.
+// !transpose_a is required because kdnnFusedGemm derives m from
+// a.dim_size(0) under the assumption that A is laid out [M, K].
+// kdnnFusedGemm pulls the bias tensor from ctx->input(2) itself (the
+// same input index InitBiasAddArgs uses), so the caller does not pass it.
+#if defined(ENABLE_KDNN)
+      bool transpose_a_ = dim_pair[0].first == 0;
+      bool transpose_b_ = dim_pair[0].second == 1;
+      bool fusion_relu = fusion == FusedComputationType::kBiasAddWithRelu;
+      bool kdnn_enable_fusion = (fusion == FusedComputationType::kBiasAdd) || fusion_relu;
+      if (IsKDNNEnabled() && std::is_same<T, float>::value && kdnn_enable_fusion && !transpose_a_) {
+        kdnnFusedGemm(context, kdnn_prepack_cache, a, b, output, fusion_relu,
+                      transpose_a_, transpose_b_);
+        return;
+      }
+#endif
     auto lhs = a.matrix<T>();
     auto rhs = b.matrix<T>();
     auto out = output->matrix<T>();
@@ -102,10 +130,28 @@ struct LaunchFusedMatMulOp<CPUDevice, T> {
   }
 };
 
+#if defined(ENABLE_KDNN)
+// No-op for the generic (non-CPU) launcher; only the CPU specialization
+// above carries the KDNN prepack cache pointer.
+template <typename Device, typename T>
+inline void WireKDNNPrepackCache(LaunchFusedMatMulOp<Device, T>* launch,
+                                 kdnn_prepack::PackedWeightsCache* cache) {}
+
+template <typename T>
+inline void WireKDNNPrepackCache(LaunchFusedMatMulOp<CPUDevice, T>* launch,
+                                 kdnn_prepack::PackedWeightsCache* cache) {
+  launch->kdnn_prepack_cache = cache;
+}
+#endif
+
 template <typename Device, typename T>
 class FusedMatMulOp : public OpKernel {
  public:
-  explicit FusedMatMulOp(OpKernelConstruction* context) : OpKernel(context) {
+  explicit FusedMatMulOp(OpKernelConstruction* context) : OpKernel(context)
+#if defined(ENABLE_KDNN)
+      , kdnn_prepack_cache_(kdnn_prepack::GetRhsStability(context->def()))
+#endif
+  {
     OP_REQUIRES_OK(context, context->GetAttr("transpose_a", &transpose_a_));
     OP_REQUIRES_OK(context, context->GetAttr("transpose_b", &transpose_b_));
 
@@ -169,6 +215,9 @@ class FusedMatMulOp : public OpKernel {
     }
 
     auto launch = LaunchFusedMatMulOp<Device, T>();
+#if defined(ENABLE_KDNN)
+    WireKDNNPrepackCache(&launch, &kdnn_prepack_cache_);
+#endif
     launch(ctx, a, b, dim_pair, fused_computation_, fused_computation_args_,
            out);
   }
@@ -179,6 +228,11 @@ class FusedMatMulOp : public OpKernel {
 
   FusedComputationType fused_computation_ = FusedComputationType::kUndefined;
   FusedComputationArgs fused_computation_args_;
+
+#if defined(ENABLE_KDNN)
+  // Per-OpKernel blocked-layout prepack cache for immutable RHS weights.
+  kdnn_prepack::PackedWeightsCache kdnn_prepack_cache_;
+#endif
 
   TF_DISALLOW_COPY_AND_ASSIGN(FusedMatMulOp);
 };

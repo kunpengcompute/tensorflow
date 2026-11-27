@@ -36,6 +36,10 @@ load(
     "if_mkl_ml",
     "mkl_deps",
 )
+load(
+    "//third_party/KDNN:build_defs.bzl",
+    "kdnn_deps",
+)
 load("@local_config_cuda//cuda:build_defs.bzl", "if_cuda")
 load(
     "@local_config_rocm//rocm:build_defs.bzl",
@@ -3499,7 +3503,7 @@ tf_kernel_library(
         "//third_party/eigen3",
         "@com_google_absl//absl/container:flat_hash_map",
         "@com_google_absl//absl/strings",
-    ],
+    ] + kdnn_deps(),
 )
 
 cc_library(
@@ -3705,7 +3709,7 @@ tf_kernel_library(
     # <prefix>*impl.h are excluded by default from the CPU build, add explicitly.
     hdrs = ["batch_matmul_op_impl.h"],
     prefix = "batch_matmul_op",
-    deps = MATH_DEPS + [":eigen_contraction_kernel"] + if_mkl_ml([
+    deps = MATH_DEPS + [":eigen_contraction_kernel"] + kdnn_deps() + if_mkl_ml([
         "//third_party/mkl:intel_binary_blob",
     ]),
 )
@@ -3793,7 +3797,7 @@ tf_kernel_library(
     ] + select({
         ":xsmm": ["@libxsmm_archive//:xsmm_avx"],
         "//conditions:default": [],
-    }) + mkl_deps() + if_cuda([
+    }) + mkl_deps() + kdnn_deps() + if_cuda([
         "//tensorflow/core/platform/default/build_config:cublas_plugin",
     ]),
 )
@@ -4014,6 +4018,21 @@ tf_cuda_cc_test(
         "//tensorflow/core:framework",
         "//tensorflow/core:lib",
         "//tensorflow/core:protos_all_cc",
+        "//tensorflow/core:test",
+        "//tensorflow/core:test_main",
+        "//tensorflow/core:testlib",
+    ],
+)
+
+tf_cc_test(
+    name = "kdnn_batch_matmul_prepack_test",
+    size = "small",
+    srcs = ["kdnn_batch_matmul_prepack_test.cc"],
+    deps = [
+        ":batch_matmul_op",
+        ":ops_testutil",
+        "//tensorflow/core:framework",
+        "//tensorflow/core:lib",
         "//tensorflow/core:test",
         "//tensorflow/core:test_main",
         "//tensorflow/core:testlib",

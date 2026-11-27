@@ -32,6 +32,10 @@ limitations under the License.
 #include "tensorflow/core/platform/stream_executor.h"
 #endif  // GOOGLE_CUDA || TENSORFLOW_USE_ROCM
 
+#if defined(ENABLE_KDNN)
+#include "kdnn_adapter.h"
+#endif
+
 namespace tensorflow {
 
 typedef Eigen::ThreadPoolDevice CPUDevice;
@@ -441,7 +445,11 @@ template <typename Device, typename T, bool USE_CUBLAS>
 class MatMulOp : public OpKernel {
  public:
   explicit MatMulOp(OpKernelConstruction* ctx)
-      : OpKernel(ctx), algorithms_set_already_(false) {
+      : OpKernel(ctx), algorithms_set_already_(false)
+#if defined(ENABLE_KDNN)
+        , kdnn_prepack_cache_(kdnn_prepack::GetRhsStability(ctx->def()))
+#endif
+  {
     OP_REQUIRES_OK(ctx, ctx->GetAttr("transpose_a", &transpose_a_));
     OP_REQUIRES_OK(ctx, ctx->GetAttr("transpose_b", &transpose_b_));
 
@@ -494,6 +502,18 @@ class MatMulOp : public OpKernel {
       return;
     }
 
+#if defined(ENABLE_KDNN)
+    // KDNN plain GEMM (FP32 on CPU) with optional blocked-layout prepack of
+    // immutable RHS weights. Dispatched here instead of inside the static
+    // launcher so the per-OpKernel prepack cache is reachable.
+    if (std::is_same<Device, CPUDevice>::value &&
+        std::is_same<T, float>::value && IsKDNNEnabled()) {
+      kdnnGemm(ctx, &kdnn_prepack_cache_, a, b, out, transpose_a_,
+               transpose_b_);
+      return;
+    }
+#endif
+
     if (std::is_same<T, bfloat16>::value) {
       bool is_cpu = std::is_same<Device, CPUDevice>::value;
       OP_REQUIRES(ctx, is_cpu,
@@ -527,6 +547,10 @@ class MatMulOp : public OpKernel {
   bool use_autotune_;
   bool transpose_a_;
   bool transpose_b_;
+#if defined(ENABLE_KDNN)
+  // Per-OpKernel blocked-layout prepack cache for immutable RHS weights.
+  kdnn_prepack::PackedWeightsCache kdnn_prepack_cache_;
+#endif
 };
 
 namespace functor {

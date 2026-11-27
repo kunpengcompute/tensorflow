@@ -37,6 +37,9 @@ bool GpuSupportsHalfMatMulAndConv();
 
 // Returns true if INTEL_MKL is defined
 bool IsMklEnabled();
+// Returns true when built with --define=enable_kdnn=true and not
+// disabled at runtime via the TF_DISABLE_KDNN environment variable.
+bool IsKDNNEnabled();
 
 }  // end namespace tensorflow
 

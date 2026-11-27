@@ -7,6 +7,7 @@ load(
     "if_ios",
     "if_mobile",
     "if_not_mobile",
+    "tf_cc_binary",
     "tf_cc_test",
 )
 load(
@@ -155,4 +156,17 @@ filegroup(
         "testdata/half_plus_two/**",
         "testdata/half_plus_two_v2/**",
     ]),
+)
+
+# KDNN matmul functional correctness test: compares KDNN / prepack output
+# against an Eigen reference over the C++ LoadSavedModel path.
+# Driver: run_kdnn_correctness.sh <saved_model_dir>
+tf_cc_binary(
+    name = "kdnn_func_test",
+    srcs = ["kdnn_func_test.cc"],
+    deps = [
+        ":loader",
+        ":tag_constants",
+        "//tensorflow/core:tensorflow",
+    ],
 )

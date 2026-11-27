@@ -17,6 +17,7 @@ limitations under the License.
 
 #include "tensorflow/core/common_runtime/constant_folding.h"
 #include "tensorflow/core/common_runtime/function.h"
+#include "tensorflow/core/common_runtime/kdnn_prepack_pass.h"
 #include "tensorflow/core/graph/algorithm.h"
 #include "tensorflow/core/graph/graph_constructor.h"
 #include "tensorflow/core/graph/node_builder.h"
@@ -122,6 +123,8 @@ void GraphOptimizer::Optimize(
   CopyGraph(*g, copy.get());
   graph->swap(copy);
 
+  // Recompute after inlining/folding, including single-device function graphs.
+  AnnotateKdnnPrepack(graph->get());
   DumpGraph("ReCopy", graph->get());
 }
 
