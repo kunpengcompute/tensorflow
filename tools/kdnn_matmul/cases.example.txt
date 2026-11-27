@@ -1,0 +1,9 @@
+# One case per line. Command-line options provide defaults.
+--a_shape=59x321 --b_shape=321x128
+--a_shape=2x3x17x33 --b_shape=33x35
+--a_shape=2x1x17x33 --b_shape=1x3x33x35
+--a_shape=2x2x2x17x33 --b_shape=2x2x2x33x35
+--a_shape=2x3x17x33 --b_shape=1x3x33x35 --trans_b=true
+--a_shape=17x33 --b_shape=33x35 --post_ops=bias_relu
+# Override the global error bound for this case only.
+--a_shape=17x33 --b_shape=33x35 --error_bound=absrel
