@@ -668,7 +668,10 @@ class BaseBatchMatMulOp : public OpKernel {
       const bool is_float_type = std::is_same<Scalar, float>::value;
       const bool valid_dims = kdnn_prepack::SupportsBatchRank(dims) &&
                               kdnn_prepack::SupportsBatchRank(in1.dims());
-      if (IsKDNNEnabled() && is_float_type && valid_dims && !trans_x) {
+      // CPUDevice only: the adapter borrows the CPU worker pool, and the GPU
+      // instantiation must keep using its own kernels.
+      const bool is_cpu = std::is_same<Device, CPUDevice>::value;
+      if (is_cpu && IsKDNNEnabled() && is_float_type && valid_dims && !trans_x) {
         if (batch_size == 1) {
           kdnnGemm(ctx, &kdnn_prepack_cache_, in0_reshaped, in1_reshaped, out,
                    trans_x, trans_y);

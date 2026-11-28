@@ -1,4 +1,5 @@
-# FP32 functional cases. Run with --mode=check; shape is physical storage.
+# FP32 functional cases. Run with --mode=check; shape is logical --
+# --trans_a/--trans_b tell the bench how the operand is stored.
 --a_shape=17x33 --b_shape=33x35 --data=zeros --error_bound=absrel --atol=0 --rtol=0
 --a_shape=2x1x17x33 --b_shape=1x3x33x35 --data=zeros --error_bound=absrel --atol=0 --rtol=0
 --a_shape=2x1x3x17x33 --b_shape=33x35 --data=zeros --error_bound=absrel --atol=0 --rtol=0

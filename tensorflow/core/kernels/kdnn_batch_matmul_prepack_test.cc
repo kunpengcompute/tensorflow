@@ -13,6 +13,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ==============================================================================*/
 
+#include <algorithm>
 #include <vector>
 
 #include "tensorflow/core/framework/fake_input.h"
@@ -28,22 +29,23 @@ namespace {
 
 class KdnnBatchMatMulPrepackTest : public OpsTestBase {
  protected:
-  Status Init(bool adj_y) {
+  Status Init(bool adj_x, bool adj_y) {
     TF_RETURN_IF_ERROR(NodeDefBuilder("batch_matmul", "BatchMatMulV2")
                            .Input(FakeInput(DT_FLOAT))
                            .Input(FakeInput(DT_FLOAT))
                            .Attr("T", DT_FLOAT)
-                           .Attr("adj_x", false)
+                           .Attr("adj_x", adj_x)
                            .Attr("adj_y", adj_y)
                            .Finalize(node_def()));
     return InitOp();
   }
 
   void RunCase(const TensorShape& lhs_shape, const TensorShape& rhs_shape,
-               bool adj_y = false) {
-    TF_ASSERT_OK(Init(adj_y));
-    const int64 m = lhs_shape.dim_size(lhs_shape.dims() - 2);
-    const int64 k = lhs_shape.dim_size(lhs_shape.dims() - 1);
+               bool adj_y = false, bool adj_x = false) {
+    TF_ASSERT_OK(Init(adj_x, adj_y));
+    // lhs_shape describes the stored layout, so an adjointed lhs holds [k, m].
+    const int64 m = lhs_shape.dim_size(lhs_shape.dims() - (adj_x ? 1 : 2));
+    const int64 k = lhs_shape.dim_size(lhs_shape.dims() - (adj_x ? 2 : 1));
     const int64 n = rhs_shape.dim_size(
         rhs_shape.dims() - (adj_y ? 2 : 1));
     const int64 batch = lhs_shape.num_elements() / (m * k);
@@ -59,22 +61,33 @@ class KdnnBatchMatMulPrepackTest : public OpsTestBase {
     AddInputFromArray<float>(lhs_shape, lhs);
     AddInputFromArray<float>(rhs_shape, rhs);
 
-    // The first execution constructs the packed RHS. The second execution
-    // must consume the same immutable cache entry without another reorder.
+    // The first execution builds the packed RHS and the second one is expected
+    // to reuse that cache entry. The hit itself is only observable through
+    // TF_CPP_VMODULE=kdnn_weights_cache=1, so what is asserted here is that the
+    // reuse does not change the result.
     TF_ASSERT_OK(RunOpKernel());
     TF_ASSERT_OK(RunOpKernel());
 
+    const int64 out_batch = std::max(batch, rhs_batch);
     TensorShape output_shape = lhs_shape;
-    output_shape.set_dim(output_shape.dims() - 1, n);
+    const int nd = lhs_shape.dims();
+    for (int d = 0; d + 2 < nd; ++d) {
+      output_shape.set_dim(
+          d, std::max(lhs_shape.dim_size(d), rhs_shape.dim_size(d)));
+    }
+    output_shape.set_dim(nd - 2, m);
+    output_shape.set_dim(nd - 1, n);
     Tensor expected(allocator(), DT_FLOAT, output_shape);
     auto expected_flat = expected.flat<float>();
-    for (int64 b = 0; b < batch; ++b) {
+    for (int64 b = 0; b < out_batch; ++b) {
+      const int64 lb = batch == 1 ? 0 : b;
       const int64 wb = rhs_batch == 1 ? 0 : b;
       for (int64 row = 0; row < m; ++row) {
         for (int64 col = 0; col < n; ++col) {
           float sum = 0.0f;
           for (int64 depth = 0; depth < k; ++depth) {
-            const int64 lhs_index = (b * m + row) * k + depth;
+            const int64 lhs_index =
+                adj_x ? (lb * k + depth) * m + row : (lb * m + row) * k + depth;
             const int64 rhs_index =
                 adj_y ? (wb * n + col) * k + depth
                       : (wb * k + depth) * n + col;
@@ -112,6 +125,19 @@ TEST_F(KdnnBatchMatMulPrepackTest, Rank5FullBatchRhs) {
 TEST_F(KdnnBatchMatMulPrepackTest, AdjointRhsFallsBackToPlainWeights) {
   RunCase(TensorShape({3, 17, 33}), TensorShape({3, 35, 33}),
           /*adj_y=*/true);
+}
+
+// A stored lhs shared across the batch keeps the RHS const, so this pins the
+// broadcast path: the result must still match the reference.
+TEST_F(KdnnBatchMatMulPrepackTest, LeftHandSideBroadcast) {
+  RunCase(TensorShape({1, 17, 33}), TensorShape({3, 33, 35}));
+}
+
+// adj_x routes around the KDNN GEMM (the adapter only takes an [M, K] lhs), so
+// this is a fallback case like the adj_y one above.
+TEST_F(KdnnBatchMatMulPrepackTest, AdjointLhsFallsBackToEigen) {
+  RunCase(TensorShape({33, 17}), TensorShape({33, 35}), /*adj_y=*/false,
+          /*adj_x=*/true);
 }
 
 }  // namespace

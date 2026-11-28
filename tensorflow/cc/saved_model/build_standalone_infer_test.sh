@@ -49,7 +49,9 @@ g++ -std=c++14 -O2 -D_GLIBCXX_USE_CXX11_ABI=1 -include limits -include cstdint \
   "$HERE/kdnn_func_test.cc" \
   "$CCSO" "$FWSO" \
   -Wl,-rpath,"$LIBDIR" \
-  -o "$OUT"
+  -o "$OUT" || { echo "ERROR: g++ failed, $OUT was not produced"; exit 1; }
+
+[ -x "$OUT" ] || { echo "ERROR: g++ returned success but $OUT is missing"; exit 1; }
 
 echo "built: $OUT"
 echo "run e.g.:  KDNN_FUNC_TEST=$OUT bash $HERE/run_kdnn_correctness.sh <saved_model_dir>"

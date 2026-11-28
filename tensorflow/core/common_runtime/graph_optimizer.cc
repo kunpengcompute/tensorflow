@@ -124,7 +124,10 @@ void GraphOptimizer::Optimize(
   graph->swap(copy);
 
   // Recompute after inlining/folding, including single-device function graphs.
+  // Only KDNN builds consume the attribute, so other builds skip the pass.
+#if defined(ENABLE_KDNN)
   AnnotateKdnnPrepack(graph->get());
+#endif
   DumpGraph("ReCopy", graph->get());
 }
 

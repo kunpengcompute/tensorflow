@@ -61,22 +61,24 @@ BOOL_FLAGS = [
 ]
 
 
-def random_2d(max_dim=512):
-    m = random.randint(1, max_dim)
-    k = random.randint(1, max_dim)
-    n = random.randint(1, max_dim)
+def random_2d(max_dim=512, rng=None):
+    rng = rng or random
+    m = rng.randint(1, max_dim)
+    k = rng.randint(1, max_dim)
+    n = rng.randint(1, max_dim)
     return m, k, n
 
 
-def random_batch(max_dim=512):
-    rank = random.choices([3, 4, 5], weights=[15, 4, 1], k=1)[0]
-    batch_a = [random.randint(1, 4) for _ in range(rank - 2)]
+def random_batch(max_dim=512, rng=None):
+    rng = rng or random
+    rank = rng.choices([3, 4, 5], weights=[15, 4, 1], k=1)[0]
+    batch_a = [rng.randint(1, 4) for _ in range(rank - 2)]
     batch_b = []
     for d in batch_a:
-        batch_b.append(random.choice([1, d]))
-    m = random.randint(1, max_dim)
-    k = random.randint(1, max_dim)
-    n = random.randint(1, max_dim)
+        batch_b.append(rng.choice([1, d]))
+    m = rng.randint(1, max_dim)
+    k = rng.randint(1, max_dim)
+    n = rng.randint(1, max_dim)
     return batch_a, batch_b, m, k, n
 
 
@@ -207,11 +209,11 @@ def main():
             seed_val = rng.randint(0, 1000000)
 
             if rank_type == "2d":
-                m_val, k_val, n_val = random_2d(512)
+                m_val, k_val, n_val = random_2d(512, rng)
                 cli = build_cli(m_val, k_val, n_val, trans_a, trans_b, data,
                                 post_ops=post_ops, seed=seed_val)
             else:
-                batch_a, batch_b, m_val, k_val, n_val = random_batch(512)
+                batch_a, batch_b, m_val, k_val, n_val = random_batch(512, rng)
                 cli = build_cli(m_val, k_val, n_val, trans_a, trans_b, data,
                                 batch_a=batch_a,
                                 batch_b=batch_b, seed=seed_val)
@@ -219,9 +221,17 @@ def main():
             invoke(f"{profile}_rand_{ci:04d}", cli, env,
                    contains=("check=PASS",))
 
-        invoke(f"{profile}_entry_lifecycle",
-               ["--suite=regression", f"--threads={threads}"], env,
-               contains=("suite=PASS cases=28", "lifecycle=PASS"))
+        # A packed RHS is a const in the graph, so the lifecycle cases (which
+        # swap B for a fresh placeholder) cannot run: the suite skips them and
+        # reports 26 instead of 28.
+        if prepack:
+            invoke(f"{profile}_entry_lifecycle",
+                   ["--suite=regression", f"--threads={threads}"], env,
+                   contains=("suite=PASS cases=26",))
+        else:
+            invoke(f"{profile}_entry_lifecycle",
+                   ["--suite=regression", f"--threads={threads}"], env,
+                   contains=("suite=PASS cases=28", "lifecycle=PASS"))
 
         for cases in sorted(ROOT.glob("*.cases")):
             count = sum(bool(line.split("#", 1)[0].strip()) for line in cases.read_text().splitlines())

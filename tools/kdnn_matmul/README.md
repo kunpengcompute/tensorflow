@@ -34,6 +34,10 @@ _FusedMatMul。内置回归还显式覆盖不带广播的旧版 BatchMatMul。
   --config=asan
 ```
 
+> **ISA 要求**：上面的 `--copt=-march=armv8.5-a` 要求目标机支持 ARMv8.5-A
+> （鲲鹏 920 满足）。在不支持的机器上运行会因非法指令崩溃；需要兼容更低的
+> 微架构时，把该选项换成 `-march=armv8-a` 后重新编译。
+
 `--config=monolithic`（framework_shared_object=false）必选：否则
 tf_cc_binary 会注入对 `//tensorflow:libtensorflow_framework.so.1` 的依赖，
 其对 `//tensorflow/...` 之外的包不可见。gcov/asan 由 `.bazelrc` 中
@@ -53,7 +57,7 @@ tf_cc_binary 会注入对 `//tensorflow:libtensorflow_framework.so.1` 的依赖�
 
 ## 使用
 
-以下命令均在 v2.20 根目录执行。关闭 oneDNN，以免测试其他实现：
+以下命令均在 TF 1.15 检出根目录执行。关闭 oneDNN，以免测试其他实现：
 
 ```bash
 export TF_ENABLE_ONEDNN_OPTS=0

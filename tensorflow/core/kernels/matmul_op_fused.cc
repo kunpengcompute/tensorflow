@@ -86,7 +86,13 @@ struct LaunchFusedMatMulOp<CPUDevice, T> {
       bool transpose_b_ = dim_pair[0].second == 1;
       bool fusion_relu = fusion == FusedComputationType::kBiasAddWithRelu;
       bool kdnn_enable_fusion = (fusion == FusedComputationType::kBiasAdd) || fusion_relu;
-      if (IsKDNNEnabled() && std::is_same<T, float>::value && kdnn_enable_fusion && !transpose_a_) {
+      // The fused adapter reads the bias from input(2) and assumes it holds
+      // exactly N values; any other size keeps the Eigen path, which reports
+      // the shape error itself.
+      const int64 bias_elements = context->input(2).NumElements();
+      const int64 fused_n = output->dim_size(output->dims() - 1);
+      if (IsKDNNEnabled() && std::is_same<T, float>::value &&
+          kdnn_enable_fusion && !transpose_a_ && bias_elements == fused_n) {
         kdnnFusedGemm(context, kdnn_prepack_cache, a, b, output, fusion_relu,
                       transpose_a_, transpose_b_);
         return;

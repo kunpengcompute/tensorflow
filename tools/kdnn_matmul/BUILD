@@ -1,4 +1,4 @@
-load("//tensorflow:tensorflow.bzl", "tf_cc_binary")
+load("//tensorflow:tensorflow.bzl", "tf_cc_binary", "tf_copts")
 
 # TF 1.15 port of //tools/kdnn_matmul:kdnn_matmul_bench (see v2.20 for the
 # original). Differences from the v2.20 BUILD: kernels come from
@@ -9,7 +9,7 @@ load("//tensorflow:tensorflow.bzl", "tf_cc_binary")
 tf_cc_binary(
     name = "kdnn_matmul_bench",
     srcs = ["matmul_bench.cc"],
-    copts = ["-fexceptions"],
+    copts = tf_copts() + ["-fexceptions"],
     linkstatic = 1,
     visibility = ["//visibility:public"],
     deps = [

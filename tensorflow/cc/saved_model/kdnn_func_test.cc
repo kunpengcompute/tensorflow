@@ -56,17 +56,25 @@ void WriteRef(const string& path, const std::vector<Fetched>& fs) {
 bool ReadRef(const string& path, std::map<string, std::vector<float>>* out) {
   std::ifstream f(path, std::ios::binary);
   if (!f) return false;
+  // Every header field is validated before it is used to size a buffer: a
+  // truncated or empty reference file must fail, not allocate what it claims.
+  const int32_t kMaxTensors = 10000;
+  const int32_t kMaxNameBytes = 1 << 16;
+  const int64_t kMaxElements = int64_t{1} << 32;
   int32_t cnt = 0;
-  f.read((char*)&cnt, 4);
+  if (!f.read((char*)&cnt, 4)) return false;
+  if (cnt < 0 || cnt > kMaxTensors) return false;
   for (int i = 0; i < cnt; ++i) {
     int32_t nl = 0;
-    f.read((char*)&nl, 4);
+    if (!f.read((char*)&nl, 4)) return false;
+    if (nl < 0 || nl > kMaxNameBytes) return false;
     string name(nl, '\0');
-    f.read(&name[0], nl);
+    if (nl > 0 && !f.read(&name[0], nl)) return false;
     int64_t n = 0;
-    f.read((char*)&n, 8);
+    if (!f.read((char*)&n, 8)) return false;
+    if (n < 0 || n > kMaxElements) return false;
     std::vector<float> v(n);
-    f.read((char*)v.data(), n * sizeof(float));
+    if (n > 0 && !f.read((char*)v.data(), n * sizeof(float))) return false;
     (*out)[name] = std::move(v);
   }
   return true;

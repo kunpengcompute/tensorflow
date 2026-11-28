@@ -1,4 +1,4 @@
-/* Copyright 2015 The TensorFlow Authors. All Rights Reserved.
+/* Copyright (c) Huawei Technologies Co., Ltd. 2026.
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -59,7 +59,14 @@ void AnnotateKdnnPrepack(Graph* graph) {
       // or Merge: references can change, and Merge can select different values.
       pending[node->id()] = 1;
     } else if (IsConstantTransform(*node)) {
-      pending[node->id()] = node->num_inputs();
+      // Count data inputs only. Control edges are skipped when the counter is
+      // decremented below, so counting them would pin the node above zero and
+      // keep its consumers from ever being marked immutable.
+      int data_inputs = 0;
+      for (const Edge* edge : node->in_edges()) {
+        if (!edge->IsControlEdge()) ++data_inputs;
+      }
+      pending[node->id()] = data_inputs;
     }
   }
   // A worklist also handles cycles conservatively, without recursive DFS or

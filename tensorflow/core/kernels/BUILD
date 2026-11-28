@@ -3718,7 +3718,9 @@ tf_mkl_kernel_library(
     name = "mkl_batch_matmul_op",
     srcs = ["mkl_batch_matmul_op.cc"],
     hdrs = ["batch_matmul_op_impl.h"],
-    deps = MATH_DEPS + mkl_deps(),
+    # batch_matmul_op_impl.h pulls the adapter headers under ENABLE_KDNN, so
+    # this library needs the same deps as :batch_matmul_op.
+    deps = MATH_DEPS + [":eigen_contraction_kernel"] + kdnn_deps() + mkl_deps(),
 )
 
 tf_kernel_library(
