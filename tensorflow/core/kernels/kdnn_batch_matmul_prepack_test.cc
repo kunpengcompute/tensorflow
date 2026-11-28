@@ -24,6 +24,11 @@ limitations under the License.
 #include "tensorflow/core/lib/core/status_test_util.h"
 #include "tensorflow/core/platform/test.h"
 
+#if defined(ENABLE_KDNN)
+#include "kdnn_prepack_config.h"
+#include "kdnn_weights_cache.h"
+#endif
+
 namespace tensorflow {
 namespace {
 
@@ -139,6 +144,38 @@ TEST_F(KdnnBatchMatMulPrepackTest, AdjointLhsFallsBackToEigen) {
   RunCase(TensorShape({33, 17}), TensorShape({33, 35}), /*adj_y=*/false,
           /*adj_x=*/true);
 }
+
+#if defined(ENABLE_KDNN)
+// The cache must build one packed entry and then serve every later request from
+// it. Packing needs TF_KDNN_BLOCKING_LAYOUT=1 and an ISA that has a blocked
+// layout; without either the cache is a pass-through and this test is a no-op.
+TEST(KdnnPackedWeightsCacheTest, SecondPrepareHitsTheCache) {
+  if (!kdnn_prepack::IsEnabled()) {
+    LOG(INFO) << "skipping: TF_KDNN_BLOCKING_LAYOUT is not enabled";
+    return;
+  }
+  kdnn_prepack::PackedWeightsCache cache(
+      kdnn_prepack::RhsStability::kImmutableForKernelLifetime);
+  Tensor weights(DT_FLOAT, TensorShape({2048, 2048}));
+  auto flat = weights.flat<float>();
+  for (int64 i = 0; i < flat.size(); ++i) flat(i) = 0.5f;
+  const auto request = kdnn_prepack::WeightsRequest::Matrix(32, 2048, 2048, false);
+
+  kdnn_prepack::PackedWeightsCache::ResetCounts();
+  cache.Prepare(weights, request, "test");
+  const int64 packs = kdnn_prepack::PackedWeightsCache::PackCount();
+  if (packs == 0) {
+    LOG(INFO) << "skipping: this ISA has no blocked layout";
+    return;
+  }
+  EXPECT_EQ(packs, 1);
+  EXPECT_EQ(kdnn_prepack::PackedWeightsCache::HitCount(), 0);
+
+  cache.Prepare(weights, request, "test");
+  EXPECT_EQ(kdnn_prepack::PackedWeightsCache::PackCount(), 1);
+  EXPECT_EQ(kdnn_prepack::PackedWeightsCache::HitCount(), 1);
+}
+#endif
 
 }  // namespace
 }  // namespace tensorflow

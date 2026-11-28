@@ -103,6 +103,20 @@ public:
     explicit PackedWeightsCache(RhsStability stability = RhsStability::kDynamic)
       : stability_(stability) {}
 
+    // Observability for tests and profiling. Process wide because the caches
+    // live inside OpKernel instances; PackCount counts entries built, HitCount
+    // counts prepares served from an entry that was already there.
+    static int64_t PackCount() {
+      return PackRef().load(std::memory_order_relaxed);
+    }
+    static int64_t HitCount() {
+      return HitRef().load(std::memory_order_relaxed);
+    }
+    static void ResetCounts() {
+      PackRef().store(0, std::memory_order_relaxed);
+      HitRef().store(0, std::memory_order_relaxed);
+    }
+
     WeightsView Prepare(const Tensor& weights, const WeightsRequest& request,
                       absl::string_view op_name) 
     {
@@ -116,13 +130,20 @@ public:
         return plain;
       try {
         auto entry = Load();
-        if (Matches(entry, weights, request)) return View(std::move(entry));
+        if (Matches(entry, weights, request)) {
+          HitRef().fetch_add(1, std::memory_order_relaxed);
+          return View(std::move(entry));
+        }
         mutex_lock lock(mu_);
         entry = Load();
-        if (Matches(entry, weights, request)) return View(std::move(entry));
+        if (Matches(entry, weights, request)) {
+          HitRef().fetch_add(1, std::memory_order_relaxed);
+          return View(std::move(entry));
+        }
         auto next = BuildPackedEntry(weights, request);
         if (!next) return plain;
         std::atomic_store_explicit(&entry_, next, std::memory_order_release);
+        PackRef().fetch_add(1, std::memory_order_relaxed);
         VLOG(1) << "KDNN prepacked weights for op " << op_name
                 << ", shape=" << weights.shape().DebugString()
                 << ", layout=" << static_cast<int>(next->layout)
@@ -141,6 +162,15 @@ public:
     }
 
 private:
+    static std::atomic<int64_t>& PackRef() {
+      static std::atomic<int64_t> count{0};
+      return count;
+    }
+    static std::atomic<int64_t>& HitRef() {
+      static std::atomic<int64_t> count{0};
+      return count;
+    }
+
 #if TF_KDNN_HAS_PREPACK_API
   // Called only on a miss with mu_ held. Build fully before publication; a
   // rejected or failed optional prepack leaves the existing entry intact.

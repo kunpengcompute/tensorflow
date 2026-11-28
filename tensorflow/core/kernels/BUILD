@@ -4038,7 +4038,7 @@ tf_cc_test(
         "//tensorflow/core:test",
         "//tensorflow/core:test_main",
         "//tensorflow/core:testlib",
-    ],
+    ] + kdnn_deps() + ["//third_party/KDNN:kdnn_prepack_contract"],
 )
 
 tf_cuda_cc_test(
