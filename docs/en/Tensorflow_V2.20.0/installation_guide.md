@@ -47,7 +47,7 @@ TensorFlow is built using Bazel 7.4.1. For the Bazel installation method, see th
 1. Download the patch repository and obtain the official TensorFlow baseline.
 
    ```bash
-   git clone -b master https://gitcode.com/boostkit/tensorflow.git kunpeng-tensorflow
+   git clone -b master_for_poc_261230 https://gitcode.com/boostkit/tensorflow.git kunpeng-tensorflow
    cd kunpeng-tensorflow
    git remote add tensorflow-upstream https://github.com/tensorflow/tensorflow.git
    git fetch tensorflow-upstream refs/tags/v2.20.0:refs/tags/v2.20.0
