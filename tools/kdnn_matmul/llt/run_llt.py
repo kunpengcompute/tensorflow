@@ -18,6 +18,12 @@ PROFILES = {
     "quota_t4": (1, 4, False, "1"),
 }
 
+# Adapter log markers asserted per profile; keep in sync with
+# third_party/KDNN/kdnn_weights_cache.h (all VLOG(1)) and llt/README.md.
+PACK_LOG = "KDNN prepacked weights for op"
+REUSE_LOG = "KDNN reused prepacked weights for op"
+QUOTA_LOG = "KDNN prepack skipped"
+
 # An expected failure must have BOTH exit=1 and the intended diagnostic.
 # Signals, exceptions in TF, unrelated parser failures, and timeout do not pass.
 NEGATIVE = [
@@ -73,8 +79,12 @@ def main():
         base_env.pop(key, None)
     base_env["TF_ENABLE_ONEDNN_OPTS"] = "0"
     base_env["TF_CPP_MIN_LOG_LEVEL"] = "0"
+    # VLOG is not governed by TF_CPP_MIN_LOG_LEVEL; enable exactly the adapter
+    # cache module so the pack/reuse/quota assertions below have output to match
+    # (tensorflow/core/platform/default/logging.cc).
+    base_env["TF_CPP_VMODULE"] = "kdnn_weights_cache=1"
 
-    def invoke(name, options, env, expected=0, contains=()):
+    def invoke(name, options, env, expected=0, contains=(), forbid=()):
         command = [str(binary), *options]
         log = output / f"{name}.log"
         try:
@@ -85,7 +95,8 @@ def main():
             text = str(exc)
             code = "timeout"
         log.write_text(text)
-        ok = code == expected and all(marker in text for marker in contains)
+        ok = (code == expected and all(marker in text for marker in contains)
+              and not any(marker in text for marker in forbid))
         results.append({"name": name, "passed": ok, "returncode": code,
                         "command": command, "log": str(log)})
         print(f"{'PASS' if ok else 'FAIL'} {name}", flush=True)
@@ -104,7 +115,20 @@ def main():
                    contains=(f"cases_summary total={count} passed={count} failed=0",))
         required = (["suite=PASS cases=26"] if prepack
                     else ["suite=PASS cases=28", "lifecycle=PASS"])
-        invoke(f"{profile}_entry_lifecycle", ["--suite=regression", f"--threads={threads}"], env, contains=required)
+        # Profile-level hit evidence: every suite case runs in check mode, which
+        # issues the op twice, so a prepack profile must show one pack and one
+        # reuse; a switched-off profile must show neither; the quota profile must
+        # show the rejection and no pack at all.
+        if quota is not None:
+            required += [QUOTA_LOG]
+            forbidden = [PACK_LOG, REUSE_LOG]
+        elif prepack:
+            required += [PACK_LOG, REUSE_LOG]
+            forbidden = []
+        else:
+            forbidden = [PACK_LOG, REUSE_LOG]
+        invoke(f"{profile}_entry_lifecycle", ["--suite=regression", f"--threads={threads}"],
+               env, contains=required, forbid=forbidden)
 
     # Verify KDNN_NUM_THREADS env var override path.
     env = dict(base_env, TF_KDNN_BLOCKING_LAYOUT="1", KDNN_NUM_THREADS="1")
@@ -140,7 +164,7 @@ def main():
                TF_KDNN_MAX_PREPACK_BYTES="1")
     invoke("max_prepack_bytes_quota_fallback",
            ["--a_shape=16x33", "--b_shape=33x33", "--mode=check"],
-           env, contains=("check=PASS",))
+           env, contains=("check=PASS", QUOTA_LOG), forbid=(PACK_LOG,))
     failed = sum(not r["passed"] for r in results)
     report = {"binary": str(binary), "profiles": profiles, "total": len(results), "failed": failed, "results": results}
     (output / "summary.json").write_text(json.dumps(report, indent=2) + "\n")

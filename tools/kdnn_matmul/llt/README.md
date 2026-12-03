@@ -59,10 +59,15 @@ scaled/长 K 使用 gemm-roundoff。所有输入有限；未以随机数据测�
 
 全量含 1092 个文件用例执行、168 个内置回归用例执行，以及 31 项负向/工具测试。
 每个文件作为一个子进程任务，故 summary.json 的任务数不是矩阵用例数。
-脚本清理继承的 ISA/prepack 配置，关闭 oneDNN，并打开 INFO 日志。
-开启 prepack 的常规 profile 必须看到单矩阵 pack、BatchGemm pack/reuse 日志；quota
-profile 必须看到超限跳过日志。日志断言属于 profile 级命中证据，不是每一条用例的
-KDNN/fallback 计数断言。NEON 转置 B、转置 A 等 fallback 场景仍应数值正确。
+脚本清理继承的 ISA/prepack 配置，关闭 oneDNN，并设置
+`TF_CPP_VMODULE=kdnn_weights_cache=1` 打开 adapter 缓存日志（VLOG 不受
+`TF_CPP_MIN_LOG_LEVEL` 控制）。开启 prepack 的常规 profile，入口 suite 必须同时出现
+`KDNN prepacked weights for op` 和 `KDNN reused prepacked weights for op`（suite 的
+check 用例连续执行两次）；关闭 prepack 的 profile 必须两者都不出现；quota profile
+必须出现 `KDNN prepack skipped` 且不出现 pack/reuse。fuzz 脚本在固定的
+`num_threads_override` 用例上断言 pack/reuse，在 quota 用例上断言 skipped。
+日志断言属于 profile 级命中证据，不是每一条用例的 KDNN/fallback 计数断言。
+NEON 转置 B、转置 A 等 fallback 场景仍应数值正确。
 
 负向检查包括：K 不匹配、广播不兼容（含零维）、双方 rank 超限、负维度、shape 格式、
 元素数溢出、内存上限、线程/迭代/容差/模式错误、高维融合、未知参数。

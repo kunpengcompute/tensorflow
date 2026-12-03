@@ -132,12 +132,16 @@ public:
         auto entry = Load();
         if (Matches(entry, weights, request)) {
           HitRef().fetch_add(1, std::memory_order_relaxed);
+          VLOG(1) << "KDNN reused prepacked weights for op " << op_name
+                  << ", shape=" << weights.shape().DebugString();
           return View(std::move(entry));
         }
         mutex_lock lock(mu_);
         entry = Load();
         if (Matches(entry, weights, request)) {
           HitRef().fetch_add(1, std::memory_order_relaxed);
+          VLOG(1) << "KDNN reused prepacked weights for op " << op_name
+                  << ", shape=" << weights.shape().DebugString();
           return View(std::move(entry));
         }
         auto next = BuildPackedEntry(weights, request);
@@ -184,7 +188,14 @@ private:
       if (!KDNN::Service::IsLayoutBlocked(layout)) return nullptr;
       const KDNN::TensorInfo packed_info{request.plain_.dims, type, layout};
       const size_t bytes = KDNN::Service::GetRequiredMemSize(packed_info);
-      if (bytes > MaxPackedBytes()) return nullptr;
+      if (bytes > MaxPackedBytes()) {
+        // Skipping silently would make the quota profile indistinguishable from
+        // "prepack never attempted"; one VLOG per rejected weight is enough.
+        VLOG(1) << "KDNN prepack skipped for shape "
+                << weights.shape().DebugString() << ": packed bytes " << bytes
+                << " exceed limit " << MaxPackedBytes();
+        return nullptr;
+      }
       Tensor packed(DT_FLOAT, TensorShape({static_cast<int64_t>(
                                  (bytes + sizeof(float) - 1) / sizeof(float))}));
       KDNN::ReorderLayer reorder(plain_info, packed_info);

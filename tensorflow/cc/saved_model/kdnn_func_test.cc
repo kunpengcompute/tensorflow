@@ -31,6 +31,7 @@
 #include "tensorflow/core/platform/logging.h"
 #include "tensorflow/core/protobuf/meta_graph.pb.h"
 #include "tensorflow/core/public/session.h"
+#include "tensorflow/core/util/port.h"
 
 using namespace tensorflow;
 
@@ -86,24 +87,45 @@ int main(int argc, char** argv) {
   if (argc < 3) {
     fprintf(stderr,
       "usage: %s <model_dir> <ref.bin> [--save] [--probe-matmul] [--intra N]\n"
-      "            [--rtol R] [--atol A] [--topk K]\n"
+      "            [--rtol R] [--atol A] [--topk K] [--require-kdnn]\n"
       "  --save        : run the model and WRITE fetched tensors to <ref.bin>\n"
       "                  (do this once under TF_DISABLE_KDNN=1 for the Eigen golden)\n"
       "  (no --save)   : run, compare against <ref.bin>, print PASS/FAIL + worst ops\n"
-      "  --probe-matmul: also fetch every MatMul/_FusedMatMul/BiasAdd/Relu output\n", argv[0]);
+      "  --probe-matmul: also fetch every MatMul/_FusedMatMul/BiasAdd/Relu output\n"
+      "  --require-kdnn: exit 3 unless KDNN is actually active, so a binary built\n"
+      "                  without --define=enable_kdnn=true cannot 'pass' by\n"
+      "                  silently re-running Eigen\n", argv[0]);
     return 2;
   }
   const string dir = argv[1], ref_path = argv[2];
-  bool save = false, probe = false;
+  bool save = false, probe = false, require_kdnn = false;
   int intra = 8, inter = 1, topk = 12;
   double rtol = 1e-3, atol = 1e-4;
   for (int i = 3; i < argc; ++i) {
     if (!strcmp(argv[i], "--save")) save = true;
     else if (!strcmp(argv[i], "--probe-matmul")) probe = true;
+    else if (!strcmp(argv[i], "--require-kdnn")) require_kdnn = true;
     else if (!strcmp(argv[i], "--intra") && i + 1 < argc) intra = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--rtol") && i + 1 < argc) rtol = atof(argv[++i]);
     else if (!strcmp(argv[i], "--atol") && i + 1 < argc) atol = atof(argv[++i]);
     else if (!strcmp(argv[i], "--topk") && i + 1 < argc) topk = atoi(argv[++i]);
+  }
+
+#if defined(ENABLE_KDNN)
+  const bool kdnn_built = true;
+#else
+  const bool kdnn_built = false;
+#endif
+  // Printed on every run so a caller can grep the build/runtime state instead
+  // of assuming it: without ENABLE_KDNN, IsKDNNEnabled() is false at compile
+  // time (tensorflow/core/util/port.cc) and every run takes the Eigen path.
+  printf("kdnn_built=%d kdnn_enabled=%d\n", kdnn_built ? 1 : 0,
+         IsKDNNEnabled() ? 1 : 0);
+  if (require_kdnn && !IsKDNNEnabled()) {
+    fprintf(stderr,
+            "ERROR: --require-kdnn, but KDNN is not active: build with "
+            "--define=enable_kdnn=true and unset TF_DISABLE_KDNN\n");
+    return 3;
   }
 
   SessionOptions so;

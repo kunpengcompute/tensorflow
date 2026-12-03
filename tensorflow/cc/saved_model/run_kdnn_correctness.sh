@@ -9,6 +9,10 @@
 #     2. KDNN (default ISA: SVE)                     -> must match golden
 #     3. KDNN + blocking-layout (SVE)                -> must match golden
 #     4. KDNN + blocking-layout + NEON               -> must match golden
+# Rounds 2-4 pass --require-kdnn, so a binary built WITHOUT
+# --define=enable_kdnn=true exits 3 instead of silently re-running Eigen and
+# making the gate print ALL PASS without testing anything. Each run also prints
+# "kdnn_built=<0|1> kdnn_enabled=<0|1>" for the log.
 # Exits non-zero if any KDNN mode diverges from the Eigen reference.
 #
 # usage:  run_kdnn_correctness.sh <saved_model_dir> [extra kdnn_func_test flags]
@@ -36,14 +40,14 @@ env -u KDNN_FORCE_NEON -u TF_KDNN_BLOCKING_LAYOUT TF_DISABLE_KDNN=1 \
     "$BIN" "$MODEL" "$REF" --save "$@" || { echo "reference run failed"; exit 1; }
 echo "### 2) KDNN default ISA (SVE) vs Eigen"
 env -u KDNN_FORCE_NEON -u TF_DISABLE_KDNN -u TF_KDNN_BLOCKING_LAYOUT \
-    "$BIN" "$MODEL" "$REF" "$@" || rc=1
+    "$BIN" "$MODEL" "$REF" --require-kdnn "$@" || rc=1
 echo "### 3) KDNN + blocking-layout (SVE) vs Eigen"
 env -u KDNN_FORCE_NEON -u TF_DISABLE_KDNN TF_KDNN_BLOCKING_LAYOUT=1 \
-    "$BIN" "$MODEL" "$REF" "$@" || rc=1
+    "$BIN" "$MODEL" "$REF" --require-kdnn "$@" || rc=1
 echo "### 4) KDNN + blocking-layout + NEON vs Eigen"
 env -u TF_DISABLE_KDNN KDNN_FORCE_NEON=1 TF_KDNN_BLOCKING_LAYOUT=1 \
-    "$BIN" "$MODEL" "$REF" "$@" || rc=1
+    "$BIN" "$MODEL" "$REF" --require-kdnn "$@" || rc=1
 echo "=========================================="
 if [ $rc -eq 0 ]; then echo "RESULT: ALL PASS  (KDNN SVE/NEON and prepack match Eigen)"; else
-  echo "RESULT: FAIL  (a KDNN mode diverges from Eigen)"; fi
+  echo "RESULT: FAIL  (a KDNN mode diverges from Eigen, or --require-kdnn refused to run)"; fi
 exit $rc

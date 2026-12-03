@@ -19,6 +19,12 @@ PROFILES = {
     "quota_t4": (1, 4, False, "1"),
 }
 
+# Adapter log markers asserted per profile; keep in sync with
+# third_party/KDNN/kdnn_weights_cache.h (all VLOG(1)) and llt/README.md.
+PACK_LOG = "KDNN prepacked weights for op"
+REUSE_LOG = "KDNN reused prepacked weights for op"
+QUOTA_LOG = "KDNN prepack skipped"
+
 DATA_PATTERNS = ["random", "zeros", "ones", "scaled", "alternating", "identity"]
 DATA_WEIGHTS = [60, 10, 10, 8, 6, 6]
 
@@ -165,8 +171,10 @@ def main():
         base_env.pop(key, None)
     base_env["TF_ENABLE_ONEDNN_OPTS"] = "0"
     base_env["TF_CPP_MIN_LOG_LEVEL"] = "0"
+    # See run_llt.py: VLOG needs TF_CPP_VMODULE, not TF_CPP_MIN_LOG_LEVEL.
+    base_env["TF_CPP_VMODULE"] = "kdnn_weights_cache=1"
 
-    def invoke(name, options, env, expected=0, contains=()):
+    def invoke(name, options, env, expected=0, contains=(), forbid=()):
         command = [str(binary), *options]
         log = output / f"{name}.log"
         try:
@@ -179,10 +187,12 @@ def main():
             text = str(exc)
             code = "timeout"
         log.write_text(text)
+        matched = not any(marker in text for marker in forbid)
         if args.ignore_exit_code:
-            ok = all(marker in text for marker in contains)
+            ok = matched and all(marker in text for marker in contains)
         else:
-            ok = code == expected and all(marker in text for marker in contains)
+            ok = (code == expected and matched
+                  and all(marker in text for marker in contains))
         results.append({"name": name, "passed": ok, "returncode": code,
                         "command": command, "log": str(log)})
         print(f"{'PASS' if ok else 'FAIL'} {name}", flush=True)
@@ -269,13 +279,13 @@ def main():
     env = dict(base_env, TF_KDNN_BLOCKING_LAYOUT="1", KDNN_NUM_THREADS="1")
     invoke("num_threads_override",
            ["--a_shape=16x33", "--b_shape=33x35", "--mode=check"],
-           env, contains=("check=PASS",))
+           env, contains=("check=PASS", PACK_LOG, REUSE_LOG))
 
     env = dict(base_env, TF_KDNN_BLOCKING_LAYOUT="1", KDNN_FORCE_NEON="1",
                TF_KDNN_MAX_PREPACK_BYTES="1")
     invoke("max_prepack_bytes_quota_fallback",
            ["--a_shape=16x33", "--b_shape=33x33", "--mode=check"],
-           env, contains=("check=PASS",))
+           env, contains=("check=PASS", QUOTA_LOG), forbid=(PACK_LOG,))
 
     failed = sum(not r["passed"] for r in results)
     report = {"binary": str(binary), "seed": base_seed,

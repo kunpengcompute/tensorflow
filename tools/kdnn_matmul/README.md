@@ -258,16 +258,22 @@ Bias/Relu 融合暂时始终使用 absrel，输出 `error_bound_requested` 和
 各阈值和 max_product。NaN/Inf 失败。首次和第二次执行均检查，
 从而覆盖首次执行与可能的缓存复用；大 shape 的完整参考计算可能耗时较长。
 
-数值 PASS 不表示 KDNN/prepack 命中。工具明确打印 `backend=unverified`；当前不向
-生产 adapter 添加计数接口。prepack 需结合 stderr 日志确认：
+数值 PASS 不表示 KDNN/prepack 命中。工具明确打印 `backend=unverified`；是否命中
+只能看 VLOG 日志或进程内计数：
 
-- `KDNN blocked-layout prepacked weights for op`：单矩阵 prepack。
-- `KDNN BatchGemm blocked-layout prepacked weights for op`：高维 prepack。
-- `KDNN BatchGemm reused blocked-layout weights for op`：高维复用。
+- 首次把权重打包成 blocked layout 时打印一条：
+  `KDNN prepacked weights for op <节点名>, shape=..., layout=..., bytes=...`
+  （`third_party/KDNN/kdnn_weights_cache.h`），`shape` 是参与打包的权重形状。
+- 命中已有缓存时打印：`KDNN reused prepacked weights for op <节点名>, shape=...`。
+- 也可以直接读计数：`PackedWeightsCache::PackCount()` / `HitCount()`（同文件），
+  单测 `kdnn_batch_matmul_prepack_test.cc` 即按此断言。
+- 打开日志：`TF_CPP_VMODULE=kdnn_weights_cache=1`（推荐，只开这个文件），或
+  `TF_CPP_MIN_VLOG_LEVEL=1`（全局）。`TF_CPP_MIN_LOG_LEVEL=0` 无效，它只控制
+  INFO 及以上级别，管不到 VLOG。
 
 无日志不等于报错：转置 A 会走 TF fallback，强制 NEON 时转置 B 也会 fallback；
-复杂广播可走普通 KDNN 权重而不 prepack。普通 KDNN 执行、fallback 和单矩阵缓存命中
-尚无自动计数断言，不能把本工具输出当作这些路径的命中证明。
+复杂广播可走普通 KDNN 权重而不 prepack。普通 KDNN 执行与 fallback 没有计数断言，
+不能把本工具输出当作这些路径的命中证明。
 
 ## 性能解释
 
