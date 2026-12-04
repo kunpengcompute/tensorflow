@@ -38,6 +38,10 @@ limitations under the License.
 #include "tensorflow/core/util/matmul_bcast.h"
 #include "tensorflow/core/util/work_sharder.h"
 
+#if defined(ENABLE_KDNN)
+#include "kdnn_adapter.h"
+#endif
+
 #if defined(TENSORFLOW_USE_CUSTOM_CONTRACTION_KERNEL)
 #include "tensorflow/core/kernels/eigen_contraction_kernel.h"
 #endif
@@ -584,7 +588,12 @@ template <typename Device, typename Scalar>
 class BaseBatchMatMulOp : public OpKernel {
  public:
   explicit BaseBatchMatMulOp(OpKernelConstruction* context)
-      : OpKernel(context) {
+      : OpKernel(context)
+#if defined(ENABLE_KDNN)
+        , kdnn_prepack_cache_(kdnn_prepack::GetRhsStability(context->def()))
+        , kdnn_batch_prepack_cache_(kdnn_prepack::GetRhsStability(context->def()))
+#endif
+  {
     OP_REQUIRES_OK(context, context->GetAttr("adj_x", &adj_x_));
     OP_REQUIRES_OK(context, context->GetAttr("adj_y", &adj_y_));
   }
@@ -646,6 +655,35 @@ class BaseBatchMatMulOp : public OpKernel {
                 out_reshaped.CopyFrom(*out, TensorShape({batch_size, d0, d3})),
                 errors::Internal("Failed to reshape output from ",
                                  out->shape().DebugString()));
+#if defined(ENABLE_KDNN)
+    // KDNN path (FP32 on CPU) for the whole MatMul family. batch_size == 1
+    // collapses to a single GEMM on the reshaped rank-3 operands; otherwise a
+    // batched GEMM on the original (possibly broadcast) operands. ISA
+    // selection happens inside KDNN via GetDesiredWeiLayout (KDNN_FORCE_NEON
+    // is the only override), so both NEON and SVE reach the prepack cache.
+    {
+      const int dims = in0.shape().dims();
+      const bool trans_x = adj_x_;
+      const bool trans_y = adj_y_;
+      const bool is_float_type = std::is_same<Scalar, float>::value;
+      const bool valid_dims = kdnn_prepack::SupportsBatchRank(dims) &&
+                              kdnn_prepack::SupportsBatchRank(in1.dims());
+      // CPUDevice only: the adapter borrows the CPU worker pool, and the GPU
+      // instantiation must keep using its own kernels.
+      const bool is_cpu = std::is_same<Device, CPUDevice>::value;
+      if (is_cpu && IsKDNNEnabled() && is_float_type && valid_dims && !trans_x) {
+        if (batch_size == 1) {
+          kdnnGemm(ctx, &kdnn_prepack_cache_, in0_reshaped, in1_reshaped, out,
+                   trans_x, trans_y);
+        } else {
+          kdnnBatchGemm(
+              ctx, &kdnn_batch_prepack_cache_, in0, in1, out, trans_x, trans_y,
+              !bcast.IsBroadcastingRequired() || bcast.y_batch_size() == 1);
+        }
+        return;
+      }
+    }
+#endif
     LaunchBatchMatMul<Device, Scalar>::Launch(
         ctx, in0_reshaped, in1_reshaped, adj_x_, adj_y_, bcast, &out_reshaped);
   }
@@ -657,6 +695,16 @@ class BaseBatchMatMulOp : public OpKernel {
  private:
   bool adj_x_;
   bool adj_y_;
+#if defined(ENABLE_KDNN)
+  // Per-OpKernel blocked-layout prepack cache for immutable RHS weights
+  // (rank-2 family).
+  kdnn_prepack::PackedWeightsCache kdnn_prepack_cache_;
+  // BatchGemm describes tensors with the rank-specific blocked family
+  // (ACB4c/ABDC4d/ABCED4e for NEON or the corresponding VL layouts for SVE).
+  // Keep it separate from the 2D BA4b/BAVLWb cache because a dynamic-batch op
+  // can execute both paths while retaining the same singleton RHS buffer.
+  kdnn_prepack::PackedWeightsCache kdnn_batch_prepack_cache_;
+#endif
 };
 
 // BatchMatMul Op implementation which disallows broadcasting.

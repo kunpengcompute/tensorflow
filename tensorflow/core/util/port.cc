@@ -15,6 +15,8 @@ limitations under the License.
 
 #include "tensorflow/core/util/port.h"
 
+#include <cstdlib>
+#include <cstring>
 
 namespace tensorflow {
 
@@ -49,5 +51,17 @@ bool IsMklEnabled() {
 #else
   return false;
 #endif  // INTEL_MKL && ENABLE_MKL
+}
+
+bool IsKDNNEnabled() {
+#ifndef ENABLE_KDNN
+  return false;
+#else
+  static const bool disabled = [] {
+    const char* v = std::getenv("TF_DISABLE_KDNN");
+    return v != nullptr && v[0] != '\0' && std::strcmp(v, "0") != 0;
+  }();
+  return !disabled;
+#endif
 }
 }  // end namespace tensorflow

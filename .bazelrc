@@ -162,3 +162,21 @@ try-import %workspace%/.tf_configure.bazelrc
 
 # Put user-specific options in .bazelrc.user
 try-import %workspace%/.bazelrc.user
+
+# KDNN integration-layer instrumentation modes (gcov / asan) for
+# //tools/kdnn_matmul:kdnn_matmul_bench and friends. Instrument ONLY the TF
+# dispatch layer translation units (matmul_op.* plus batch_matmul_op.* — the
+# inline adapter headers under third_party/KDNN/kdnn_*.h compile into them);
+# the KDNN library sources and the rest of TF stay uninstrumented:
+# instrumentation comes ONLY from per_file_copt (a global --copt would
+# recompile all of TF instrumented). --linkopt links the gcov/asan runtime.
+# per_file_copt flags are appended after the global -O3, so -O1 wins for the
+# matched files.
+build:gcov --linkopt=--coverage
+build:gcov --per_file_copt=tensorflow/core/kernels/matmul_op.*@-O1
+build:gcov --per_file_copt=tensorflow/core/kernels/matmul_op.*@--coverage
+build:gcov --per_file_copt=tensorflow/core/kernels/batch_matmul_op.*@-O1
+build:gcov --per_file_copt=tensorflow/core/kernels/batch_matmul_op.*@--coverage
+build:asan --linkopt=-fsanitize=address
+build:asan --per_file_copt=tensorflow/core/kernels/matmul_op.*@-fsanitize=address
+build:asan --per_file_copt=tensorflow/core/kernels/batch_matmul_op.*@-fsanitize=address

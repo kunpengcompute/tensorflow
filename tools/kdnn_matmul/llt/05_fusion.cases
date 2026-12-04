@@ -1,0 +1,18 @@
+# FP32 functional cases. Run with --mode=check; shape is logical --
+# --trans_a/--trans_b tell the bench how the operand is stored.
+--a_shape=17x33 --b_shape=33x35 --trans_a=0 --trans_b=0 --post_ops=bias
+--a_shape=17x33 --b_shape=33x35 --trans_a=0 --trans_b=1 --post_ops=bias
+--a_shape=17x33 --b_shape=33x35 --trans_a=1 --trans_b=0 --post_ops=bias
+--a_shape=17x33 --b_shape=33x35 --trans_a=1 --trans_b=1 --post_ops=bias
+--a_shape=17x33 --b_shape=33x35 --trans_a=0 --trans_b=0 --post_ops=bias_relu
+--a_shape=17x33 --b_shape=33x35 --trans_a=0 --trans_b=1 --post_ops=bias_relu
+--a_shape=17x33 --b_shape=33x35 --trans_a=1 --trans_b=0 --post_ops=bias_relu
+--a_shape=17x33 --b_shape=33x35 --trans_a=1 --trans_b=1 --post_ops=bias_relu
+--a_shape=1x32 --b_shape=32x32 --post_ops=bias
+--a_shape=15x32 --b_shape=32x32 --post_ops=bias
+--a_shape=16x32 --b_shape=32x32 --post_ops=bias
+--a_shape=59x32 --b_shape=32x32 --post_ops=bias
+--a_shape=1x32 --b_shape=32x32 --post_ops=bias_relu
+--a_shape=15x32 --b_shape=32x32 --post_ops=bias_relu
+--a_shape=16x32 --b_shape=32x32 --post_ops=bias_relu
+--a_shape=59x32 --b_shape=32x32 --post_ops=bias_relu

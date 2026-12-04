@@ -1,0 +1,18 @@
+# Const-RHS cases for the KDNN prepack cache: B enters the graph as a Const
+# node, so _kdnn_rhs_is_immutable engages PackedWeightsCache
+# (Prepare/Matches/View/BuildPackedEntry). The second execute() reuses the
+# packed entry. Shapes mirror the SVE-safe 01_2d_transpose family.
+# Eligible (m>=16 and n>=ceil(1024/k)): pack build plus cache hit.
+--a_shape=16x32 --b_shape=32x33 
+--a_shape=17x33 --b_shape=33x32 
+--a_shape=59x33 --b_shape=33x41 
+--a_shape=64x31 --b_shape=31x35 
+--a_shape=64x25 --b_shape=25x41 
+--a_shape=16x33 --b_shape=33x33 --data=ones 
+# Ineligible variants: early-return branches of the cache gate.
+--a_shape=15x33 --b_shape=33x35 
+--a_shape=16x31 --b_shape=31x33 
+--a_shape=16x32 --b_shape=32x33 --trans_b=1 
+# Fused MatMul (bias / bias_relu) with const RHS: fused-kernel cache path.
+--a_shape=16x33 --b_shape=33x41 --post_ops=bias 
+--a_shape=17x32 --b_shape=32x41 --post_ops=bias_relu 

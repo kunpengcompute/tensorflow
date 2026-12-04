@@ -3154,6 +3154,7 @@ CORE_CPU_LIB_HEADERS = CORE_CPU_BASE_HDRS + [
     "common_runtime/executor.h",
     "common_runtime/executor_factory.h",
     "common_runtime/graph_optimizer.h",
+    "common_runtime/kdnn_prepack_pass.h",
     "common_runtime/input_colocation_exemption_registry.h",
     "common_runtime/isolate_placer_inspection_required_ops_pass.h",
     "common_runtime/local_device.h",
@@ -3214,6 +3215,7 @@ tf_cuda_library(
         "common_runtime/executor_factory.cc",
         "common_runtime/function.cc",
         "common_runtime/graph_optimizer.cc",
+        "common_runtime/kdnn_prepack_pass.cc",
         "common_runtime/graph_runner.cc",
         "common_runtime/hierarchical_tree_broadcaster.cc",
         "common_runtime/input_colocation_exemption_registry.cc",
@@ -3264,6 +3266,7 @@ tf_cuda_library(
     hdrs = CORE_CPU_LIB_HEADERS,
     copts = tf_copts() + tf_openmp_copts(),
     deps = [
+        "//third_party/KDNN:kdnn_prepack_contract",
         ":bfc_allocator",
         ":graph",
         ":framework",
