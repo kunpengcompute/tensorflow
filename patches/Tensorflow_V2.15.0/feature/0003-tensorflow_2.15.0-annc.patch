@@ -1167,6 +1167,11 @@ index 0000000000000000000000000000000000000000..d3c3a6266cbde9e84887521d3c3be78b
 +  }
 +
 +  bool check_const_shape(tensorflow::NodeDef* op, std::vector<int> dims) {
++    // NOTE: nullptr guard — same pattern as TF v2.20 upstream fix.
++    // Callers pass get_mutable_node(...) / get_node(...) results which are
++    // legitimate nullptr when an input name is a control dependency ("^name")
++    // or references a node outside indexes_. Treat as "not a matching const".
++    if (op == nullptr) return false;
 +    if (!((tensorflow::grappler::IsConstant(*op) || tensorflow::grappler::IsHostConstant(*op)) &&
 +          HasNodeAttr(*op, "value")))
 +      return false;
@@ -1183,6 +1188,7 @@ index 0000000000000000000000000000000000000000..d3c3a6266cbde9e84887521d3c3be78b
 +
 +  template <typename T>
 +  bool check_const_value(tensorflow::NodeDef* op, std::vector<T> cmp) {
++    if (op == nullptr) return false;
 +    if (!((tensorflow::grappler::IsConstant(*op) || tensorflow::grappler::IsHostConstant(*op)) &&
 +          HasNodeAttr(*op, "value")))
 +      return false;
@@ -1541,6 +1547,10 @@ index 0000000000000000000000000000000000000000..dcdb5818582e037ada23acb991d02169
 +    OP_REQUIRES(context, pack_size > 0, errors::InvalidArgument("pack_size must > 0"));
 +    OP_REQUIRES(context, pack_const >= 0,
 +                errors::InvalidArgument("pack must be non-negative, got ", pack_const));
++    OP_REQUIRES(context, gathered.NumElements() % pack_size == 0,
++                errors::InvalidArgument(
++                    "gathered.NumElements()(", gathered.NumElements(),
++                    ") must be divisible by pack_size(", pack_size, ")"));
 +    int64_t a_reshaped_cols = gathered.NumElements() / pack_size;
 +    auto a_reshaped = gathered.shaped<float, 2>({pack_size, a_reshaped_cols});
 +    Tensor* output;
@@ -2362,6 +2372,11 @@ index 0000000000000000000000000000000000000000..4418a4860f216634610965175c138025
 +    OP_REQUIRES_OK(context,
 +                   context->allocate_output(0, TensorShape({}),
 +                                            &output0));
++    // padding_rows is int64, but output0 dtype is int32 (original).
++    OP_REQUIRES(context, padding_rows <= INT32_MAX,
++                errors::InvalidArgument(
++                    "padding_rows(", padding_rows,
++                    ") exceeds int32 range, output0 cannot represent"));
 +    output0->scalar<int32>()() = static_cast<int32>(padding_rows);
 +
 +    // output_rows = padding_rows + input_rows_val — overflow guard.
@@ -3159,8 +3174,6 @@ index 0000000000000000000000000000000000000000..ba1366d6d67cccad1e5c2cac2cbc76ff
 +                errors::InvalidArgument("begin[1] must be < slice_input.dim_size(1), got ", col,
 +                                        " vs ", slice_input.dim_size(1)));
 +    int64_t num_rows = slice_input.dim_size(0);
-+    OP_REQUIRES(context, num_rows > 0,
-+                errors::InvalidArgument("slice_input must have at least 1 row"));
 +    auto slice_input_mat = slice_input.matrix<int64>();
 +
 +    VLOG(1) << "num_rows: " << num_rows;
