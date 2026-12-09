@@ -78,6 +78,40 @@ static void FusedDoubleGatherImpl(OpKernelContext* context,
 
   float* output_data = output->flat<float>().data();
 
+  const int64_t total_units = I20 * I21;
+  const int64_t cost_per_unit =
+      (indices1_dims == 2) ? I11 * P_row
+                           : P_row;
+
+  // serial pre-check
+  for (int64_t flat = 0; flat < total_units; ++flat) {
+    const int64_t i = flat / I21;
+    const int64_t j = flat % I21;
+
+    Tindices2 idx2 = indices2_data[(indices2_dims == 2) ? (i * I21 + j) : j];
+
+    // idx2 common check (for both indices1_dims)
+    OP_REQUIRES(context, idx2 >= 0 && idx2 < I10,
+                errors::InvalidArgument(
+                    "FusedGather: indices2[",
+                    (indices2_dims == 2) ? i : 0, ",", j, "]=", idx2,
+                    " out of range [0, ", I10, ")"));
+
+    if (indices1_dims == 2) {
+      for (int64_t k = 0; k < I11; ++k) {
+        Tindices1 idx1 = indices1_data[idx2 * I11 + k];
+        OP_REQUIRES(context, idx1 >= 0 && idx1 < P0,
+                    errors::InvalidArgument(
+                        "GatherV2 axis=0: index out of range"));
+      }
+    } else {
+      Tindices1 idx1 = indices1_data[idx2];
+      OP_REQUIRES(context, idx1 >= 0 && idx1 < P0,
+                  errors::InvalidArgument(
+                      "GatherV2 axis=0: index out of range"));
+    }
+  }
+
   // Fused double gather (parallelized over the outer I20 * I21 work units):
   // 2D+2D: output[i, j, k, :] = params[indices1[indices2[i, j], k], :]
   // 1D+2D: output[i, j, :] = params[indices1[indices2[i, j]], :]
@@ -86,11 +120,6 @@ static void FusedDoubleGatherImpl(OpKernelContext* context,
   //
   // Each work unit (i, j) writes to a disjoint region of output, so no
   // synchronization is needed between parallel tasks.
-  // cost_per_unit: 2D indices1 -> I11 * P_row floats copied; 1D -> P_row floats.
-  const int64_t total_units = I20 * I21;
-  const int64_t cost_per_unit =
-      (indices1_dims == 2) ? I11 * P_row
-                           : P_row;
 
   auto worker_threads = context->device()->tensorflow_cpu_worker_threads();
   worker_threads->workers->ParallelFor(
@@ -103,21 +132,8 @@ static void FusedDoubleGatherImpl(OpKernelContext* context,
           Tindices2 idx2 = indices2_data[(indices2_dims == 2) ? (i * I21 + j) : j];
 
           if (indices1_dims == 2) {
-            // 2D indices1: idx2 indexes into first dimension (I10)
-            if (TF_PREDICT_FALSE(idx2 < 0 || idx2 >= I10)) {
-              context->CtxFailure(errors::InvalidArgument(
-                  "FusedGather: indices2[",
-                  (indices2_dims == 2) ? i : 0, ",", j, "]=", idx2,
-                  " out of range [0, ", I10, ")"));
-              return;
-            }
             for (int64_t k = 0; k < I11; ++k) {
               Tindices1 idx1 = indices1_data[idx2 * I11 + k];
-              if (TF_PREDICT_FALSE(idx1 < 0 || idx1 >= P0)) {
-                context->CtxFailure(errors::InvalidArgument(
-                    "GatherV2 axis=0: index out of range"));
-                return;
-              }
               int64_t output_offset;
               if (indices2_dims == 2) {
                 // 2D+2D: [i, j, k, :]
@@ -133,20 +149,7 @@ static void FusedDoubleGatherImpl(OpKernelContext* context,
               );
             }
           } else {
-            // 1D indices1: idx2 indexes into indices1, then idx1 indexes into params
-            if (TF_PREDICT_FALSE(idx2 < 0 || idx2 >= I10)) {
-              context->CtxFailure(errors::InvalidArgument(
-                  "FusedGather: indices2[",
-                  (indices2_dims == 2) ? i : 0, ",", j, "]=", idx2,
-                  " out of range [0, ", I10, ")"));
-              return;
-            }
             Tindices1 idx1 = indices1_data[idx2];
-            if (TF_PREDICT_FALSE(idx1 < 0 || idx1 >= P0)) {
-              context->CtxFailure(errors::InvalidArgument(
-                  "GatherV2 axis=0: index out of range"));
-              return;
-            }
             int64_t output_offset;
             if (indices2_dims == 2) {
               // 1D+2D: [i, j, :]
@@ -217,11 +220,22 @@ public:
         indices1.flat<Tindices1>().data(), indices1.shape(),
         indices2.flat<Tindices2>().data(), indices2.shape(),
         &gathered);
+    // Obvious check context status.
+    OP_REQUIRES_OK(context, context->status());
     int pack_size = pack_dim.scalar<int32>()();
     int pack_const = pack.scalar<int32>()();
     OP_REQUIRES(context, pack_size > 0, errors::InvalidArgument("pack_size must > 0"));
     OP_REQUIRES(context, pack_const >= 0, errors::InvalidArgument("pack const must >= 0, got ", pack_const));
-    int64_t a_reshaped_cols = gathered.NumElements() / pack_size;
+    const int64_t total_elements = gathered.NumElements();
+    OP_REQUIRES(
+        context,
+        total_elements % pack_size == 0,
+        errors::InvalidArgument(
+            "gathered tensor has ", total_elements,
+            " elements, which is not divisible by pack_size (", pack_size,
+            "); reshape to ({", pack_size, ", ", total_elements / pack_size,
+            "}) would not preserve total element count"));
+    int64_t a_reshaped_cols = total_elements / pack_size;
     auto a_reshaped = gathered.shaped<float, 2>({pack_size, a_reshaped_cols});
     Tensor* output;
     int64_t output_cols = a_reshaped_cols + pack_const;

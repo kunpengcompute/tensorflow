@@ -3814,6 +3814,11 @@ tf_kernel_library(
     deps = MATH_DEPS,
 )
 
+# Aggregate bundle for all embedding_fused custom ops. The three
+# segment-reduce variants below are ARM-only (NEON/SVE intrinsics); gate them
+# on @platforms//cpu:aarch64 so non-AArch64 builds can still depend on this
+# bundle and only get the cross-platform ops. Matches the guard already used
+# in //tensorflow/core:all_kernels_impl (BUILD:670-675).
 cc_library(
     name = "embedding_fused_ops",
     deps = [
@@ -3821,28 +3826,42 @@ cc_library(
         ":embedding_fused_gather_op",
         ":embedding_fused_padding_op",
         ":embedding_fused_sparse_dynamic_stitch_op",
-        ":embedding_fused_sparse_dynamic_stitch_reduce_op",
         ":embedding_fused_reshape_op",
-        ":embedding_fused_sparse_segment_reduce_op",
-        ":embedding_fused_sparse_segment_reduce_nonzero_op",
         ":embedding_fused_sparse_select_op",
-    ],
+    ] + select({
+        "@platforms//cpu:aarch64": [
+            ":embedding_fused_sparse_dynamic_stitch_reduce_op",
+            ":embedding_fused_sparse_segment_reduce_op",
+            ":embedding_fused_sparse_segment_reduce_nonzero_op",
+        ],
+        "//conditions:default": [],
+    }),
 )
 
 tf_cc_test(
     name = "embedding_fused_ops_test",
     size = "small",
-    srcs = [
-        "embedding_fused_action_id_gather_test.cc",
-        "embedding_fused_sparse_dynamic_stitch_test.cc",
-        "embedding_fused_sparse_dynamic_stitch_reduce_test.cc",
-        "embedding_fused_sparse_segment_reduce_test.cc",
-        "embedding_fused_sparse_segment_reduce_nonzero_test.cc",
-        "embedding_fused_padding_test.cc",
-        "embedding_fused_sparse_select_test.cc",
-        "embedding_fused_gather_test.cc",
-        "embedding_fused_sparse_reshape_test.cc",
-    ],
+    # Gate srcs on the same aarch64 constraint used by the aggregate bundle
+    # and //tensorflow/core:all_kernels_impl. The three segment-reduce kernels
+    # pull in <arm_neon.h> or <arm_sve.h> and #error on non-AArch64, so the
+    # whole test target must stay ARM-only. The cross-platform op tests
+    # (action_id_gather, gather, padding, sparse_dynamic_stitch, reshape,
+    # sparse_select) can be split out later once those ops have standalone
+    # kernel_library targets that don't pull the ARM-only ones.
+    srcs = select({
+        "@platforms//cpu:aarch64": [
+            "embedding_fused_action_id_gather_test.cc",
+            "embedding_fused_sparse_dynamic_stitch_test.cc",
+            "embedding_fused_sparse_dynamic_stitch_reduce_test.cc",
+            "embedding_fused_sparse_segment_reduce_test.cc",
+            "embedding_fused_sparse_segment_reduce_nonzero_test.cc",
+            "embedding_fused_padding_test.cc",
+            "embedding_fused_sparse_select_test.cc",
+            "embedding_fused_gather_test.cc",
+            "embedding_fused_sparse_reshape_test.cc",
+        ],
+        "//conditions:default": [],
+    }),
     deps = [
         ":ops_testutil",
         ":ops_util",

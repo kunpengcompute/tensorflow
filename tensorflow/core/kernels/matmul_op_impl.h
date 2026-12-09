@@ -972,14 +972,23 @@ class BaseBatchMatMulOp : public OpKernel {
     }
 #if defined(ENABLE_KDNN)
     int dims = in0.shape().dims();
+    int dims1 = in1.shape().dims();
     bool trans_x = (adj_x_ || trans_x_);
     bool trans_y = (adj_y_ || trans_y_);
 
+    // KDNN supports up to 5 batch dimensions. The batched path calls
+    // MakeInfo(&in0) and MakeInfo(&in1) internally, which build fixed-size
+    // five-dim descriptors {1,1,1,M,K} / {1,1,1,K,N} by iterating every
+    // input dimension and padding higher slots with ones. A rank-6+ tensor
+    // would walk off the descriptor vector (d5[-1] for dims=6). Check both
+    // inputs here — broadcasting allows in0 and in1 to have different ranks,
+    // the original guard on dims alone was not sufficient.
     if (IsKDNNEnabled()
         && std::is_same<Ta, float>::value
         && std::is_same<Tb, float>::value
         && std::is_same<Tout, float>::value
-        && dims >= 2 && dims <= 5) {
+        && dims >= 2 && dims <= 5
+        && dims1 >= 2 && dims1 <= 5) {
       if (batch_size == 1) {
         kdnnGemm(ctx, in0_reshaped, in1_reshaped, out, trans_x, trans_y);
       } else {
