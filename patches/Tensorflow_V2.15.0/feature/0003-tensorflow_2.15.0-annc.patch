@@ -377,14 +377,18 @@ index 0000000000000000000000000000000000000000..4e642e40de0ea470d37bd77af139602e
 +    graph_ = graph;
 +    indexes_ = &node_indexes;
 +    CHECK_NODE_OK(node->op() == "ParallelDynamicStitch" &&
-+                  node->input_size() % 2 == 0)
++                  node->input_size() % 2 == 0 &&
++                  node->input_size() > 0)
 +    int num_inputs = node->input_size();
 +    int num_partitions = num_inputs / 2;
++    CHECK_NODE_OK(num_partitions > 0)
 +    // left branch
 +    const NodeDef* partition = get_node(node->input(0));
++    CHECK_NODE_OK(partition != nullptr)
 +    CHECK_NODE_OK(partition->op() == "DynamicPartition" &&
 +                  partition->input_size() == 2)
 +    const NodeDef* range = get_node(partition->input(0));
++    CHECK_NODE_OK(range != nullptr)
 +    CHECK_NODE_OK(range->op() == "Range" && range->input_size() == 3)
 +    // Range start=0, delta=1
 +    CHECK_NODE_OK(
@@ -392,10 +396,13 @@ index 0000000000000000000000000000000000000000..4e642e40de0ea470d37bd77af139602e
 +    CHECK_NODE_OK(
 +        check_const_value<int>(get_mutable_node(range->input(2)), {1}))
 +    const NodeDef* size = get_node(range->input(1));
++    CHECK_NODE_OK(size != nullptr)
 +    CHECK_NODE_OK(IsSize(*size) && size->input_size() == 1)
 +    const NodeDef* cast = get_node(partition->input(1));
++    CHECK_NODE_OK(cast != nullptr)
 +    CHECK_NODE_OK(IsCast(*cast) && cast->input_size() == 1)
 +    const NodeDef* floor_mod = get_node(cast->input(0));
++    CHECK_NODE_OK(floor_mod != nullptr)
 +    CHECK_NODE_OK(floor_mod->op() == "FloorMod" && floor_mod->input_size() == 2)
 +    CHECK_NODE_OK(check_const_value<int64_t>(
 +        get_mutable_node(floor_mod->input(1)), {num_partitions}))
@@ -412,16 +419,19 @@ index 0000000000000000000000000000000000000000..4e642e40de0ea470d37bd77af139602e
 +    // right branch
 +    for (int i = num_partitions; i < num_inputs; ++i) {
 +      const NodeDef* gather = get_node(node->input(i));
++      CHECK_NODE_OK(gather != nullptr)
 +      CHECK_NODE_OK(gather->op() == "GatherV2" && gather->input_size() == 3)
 +      // Gather axis=0
 +      CHECK_NODE_OK(
 +          check_const_value<int>(get_mutable_node(gather->input(2)), {0}))
 +      const NodeDef* partition_1 = get_node(gather->input(1));
++      CHECK_NODE_OK(partition_1 != nullptr)
 +      CHECK_NODE_OK(partition_1->op() == "DynamicPartition" &&
 +                    partition_1->input_size() == 2)
 +      CHECK_NODE_OK(
 +          check_int_attr(partition_1, "num_partitions", {num_partitions}))
 +      const NodeDef* floor_div = get_node(partition_1->input(0));
++      CHECK_NODE_OK(floor_div != nullptr)
 +      CHECK_NODE_OK(floor_div->op() == "FloorDiv" &&
 +                    floor_div->input_size() == 2)
 +      CHECK_NODE_OK(check_const_value<int64_t>(
@@ -1157,6 +1167,11 @@ index 0000000000000000000000000000000000000000..d3c3a6266cbde9e84887521d3c3be78b
 +  }
 +
 +  bool check_const_shape(tensorflow::NodeDef* op, std::vector<int> dims) {
++    // NOTE: nullptr guard — same pattern as TF v2.20 upstream fix.
++    // Callers pass get_mutable_node(...) / get_node(...) results which are
++    // legitimate nullptr when an input name is a control dependency ("^name")
++    // or references a node outside indexes_. Treat as "not a matching const".
++    if (op == nullptr) return false;
 +    if (!((tensorflow::grappler::IsConstant(*op) || tensorflow::grappler::IsHostConstant(*op)) &&
 +          HasNodeAttr(*op, "value")))
 +      return false;
@@ -1173,6 +1188,7 @@ index 0000000000000000000000000000000000000000..d3c3a6266cbde9e84887521d3c3be78b
 +
 +  template <typename T>
 +  bool check_const_value(tensorflow::NodeDef* op, std::vector<T> cmp) {
++    if (op == nullptr) return false;
 +    if (!((tensorflow::grappler::IsConstant(*op) || tensorflow::grappler::IsHostConstant(*op)) &&
 +          HasNodeAttr(*op, "value")))
 +      return false;
@@ -1529,6 +1545,12 @@ index 0000000000000000000000000000000000000000..dcdb5818582e037ada23acb991d02169
 +    int pack_size = pack_dim.scalar<int32>()();
 +    int pack_const = pack.scalar<int32>()();
 +    OP_REQUIRES(context, pack_size > 0, errors::InvalidArgument("pack_size must > 0"));
++    OP_REQUIRES(context, pack_const >= 0,
++                errors::InvalidArgument("pack must be non-negative, got ", pack_const));
++    OP_REQUIRES(context, gathered.NumElements() % pack_size == 0,
++                errors::InvalidArgument(
++                    "gathered.NumElements()(", gathered.NumElements(),
++                    ") must be divisible by pack_size(", pack_size, ")"));
 +    int64_t a_reshaped_cols = gathered.NumElements() / pack_size;
 +    auto a_reshaped = gathered.shaped<float, 2>({pack_size, a_reshaped_cols});
 +    Tensor* output;
@@ -2257,6 +2279,7 @@ index 0000000000000000000000000000000000000000..4418a4860f216634610965175c138025
 +limitations under the License.
 +==============================================================================*/
 +
++#include <limits>
 +#include <vector>
 +
 +#include "tensorflow/core/framework/common_shape_fns.h"
@@ -2264,6 +2287,7 @@ index 0000000000000000000000000000000000000000..4418a4860f216634610965175c138025
 +#include "tensorflow/core/framework/types.h"
 +#include "tensorflow/core/framework/tensor.h"
 +#include "tensorflow/core/framework/op_kernel.h"
++#include "tensorflow/core/util/overflow.h"
 +
 +namespace tensorflow {
 +
@@ -2309,51 +2333,113 @@ index 0000000000000000000000000000000000000000..4418a4860f216634610965175c138025
 +                reshape_sizes.NumElements() == 2,
 +                errors::InvalidArgument("reshape_sizes NumElements must == 2"));
 +
-+    int input_rows_value = input_rows.scalar<int32>()();
-+    int64_t padding_rows = origin_shape.flat<int64>()(0) - input_rows_value;
-+    auto reshape_cols = reshape_sizes.flat<int32>()(1);
-+    int64_t output_rows = padding_rows + input.dim_size(0);
-+    int64_t output_cols = input.dim_size(1);
++    int32 input_rows_value = input_rows.scalar<int32>()();
++    int64_t origin_row = origin_shape.flat<int64>()(0);
++    OP_REQUIRES(context, origin_row >= 0,
++                errors::InvalidArgument(
++                    "origin_shape[0] must be non-negative, got ", origin_row));
++    OP_REQUIRES(context, input_rows_value >= 0,
++                errors::InvalidArgument(
++                    "input_rows must be non-negative, got ", input_rows_value));
 +    OP_REQUIRES(context,
-+                padding_rows >= 0,
-+                errors::InvalidArgument("Pooling size(", input_rows_value,
-+                ") is greater than Input size(", origin_shape.flat<int64>()(0), ")"));
++                origin_row >= input_rows_value,
++                errors::InvalidArgument(
++                    "Pooling size(", input_rows_value,
++                    ") exceeds Input size(", origin_row, ")"));
++    int64_t padding_rows = origin_row - input_rows_value;
++
++    int64_t reshape_cols = static_cast<int64_t>(reshape_sizes.flat<int32>()(1));
++    int64_t input_rows_val = input.dim_size(0);
++    int64_t output_cols = input.dim_size(1);
++
 +    OP_REQUIRES(context,
 +                reshape_cols > 0,
 +                errors::InvalidArgument("reshape_cols must > 0"));
 +    OP_REQUIRES(context,
 +                reshape_sizes.flat<int32>()(0) == -1,
 +                errors::InvalidArgument("reshape[0] is not -1"));
-+    OP_REQUIRES(context,
-+                pack.scalar<int32>()() == output_cols,
-+                errors::InvalidArgument("pack(", pack.scalar<int32>()(), ") is not equal to embedding dims"));
++    {
++      int64_t pack_val = static_cast<int64_t>(pack.scalar<int32>()());
++      OP_REQUIRES(context, pack_val > 0,
++                  errors::InvalidArgument("pack(", pack_val, ") must > 0"));
++      OP_REQUIRES(context, pack_val == output_cols,
++                  errors::InvalidArgument(
++                      "pack(", pack_val, ") != output_cols(", output_cols, ")"));
++    }
 +
 +    Tensor* output0 = nullptr;
 +    Tensor* output1 = nullptr;
 +    OP_REQUIRES_OK(context,
 +                   context->allocate_output(0, TensorShape({}),
 +                                            &output0));
++    // padding_rows is int64, but output0 dtype is int32 (original).
++    OP_REQUIRES(context, padding_rows <= INT32_MAX,
++                errors::InvalidArgument(
++                    "padding_rows(", padding_rows,
++                    ") exceeds int32 range, output0 cannot represent"));
 +    output0->scalar<int32>()() = static_cast<int32>(padding_rows);
++
++    // output_rows = padding_rows + input_rows_val — overflow guard.
++    int64_t output_rows = tensorflow::AddWithoutOverflow(padding_rows,
++                                                         input_rows_val);
++    OP_REQUIRES(context, output_rows >= 0,
++                errors::InvalidArgument(
++                    "padding_rows(", padding_rows,
++                    ") + input rows(", input_rows_val, ") overflowed"));
++
++    // rows_cols = output_rows * output_cols — overflow guard. This is the
++    // multiplication whose wrapped-around result was then used both for the
++    // reshape divisibility check (mod reshape_cols) and for allocating the
++    // output buffer at the wrong size.
++    int64_t rows_cols = tensorflow::MultiplyWithoutOverflow(output_rows,
++                                                           output_cols);
++    OP_REQUIRES(context, rows_cols >= 0,
++                errors::InvalidArgument(
++                    "output_rows(", output_rows,
++                    ") * output_cols(", output_cols, ") overflowed int64"));
 +    OP_REQUIRES(context,
-+                output_rows * output_cols % reshape_cols == 0,
-+                errors::InvalidArgument("padding cannot reshape to [-1, ", reshape_cols, "]")
-+    );
-+    int64_t reshape_rows = output_rows * output_cols / reshape_cols;
++                rows_cols % reshape_cols == 0,
++                errors::InvalidArgument("padding cannot reshape to [-1 ", reshape_cols, "]"));
++    int64_t reshape_rows = rows_cols / reshape_cols;
++    OP_REQUIRES(context, reshape_rows > 0,
++                errors::InvalidArgument(
++                    "reshape_rows must be positive, got ", reshape_rows));
++
 +    if (fast_) {
++      OP_REQUIRES(context,
++                  reshape_rows <= std::numeric_limits<int32_t>::max(),
++                  errors::InvalidArgument(
++                      "reshape_rows(", reshape_rows,
++                      ") exceeds int32 range, fast variant cannot represent"));
 +      OP_REQUIRES_OK(context, context->allocate_output(1, TensorShape({}), &output1));
 +      output1->scalar<int32>()() = static_cast<int32>(reshape_rows);
 +      return;
 +    }
++
++    // Per-copy-length overflow guard: memcpy of the first input_rows_val rows
++    // and memset of the padding rows each need a known-correct byte count.
++    int64_t memcpy_elems = tensorflow::MultiplyWithoutOverflow(input_rows_val,
++                                                              output_cols);
++    OP_REQUIRES(context, memcpy_elems >= 0,
++                errors::InvalidArgument(
++                    "input rows(", input_rows_val,
++                    ") * output_cols(", output_cols, ") overflowed"));
++    int64_t memset_elems = tensorflow::MultiplyWithoutOverflow(padding_rows,
++                                                              output_cols);
++    OP_REQUIRES(context, memset_elems >= 0,
++                errors::InvalidArgument(
++                    "padding_rows(", padding_rows,
++                    ") * output_cols(", output_cols, ") overflowed"));
 +
 +    TensorShape reshaped_shape({reshape_rows, reshape_cols});
 +    OP_REQUIRES_OK(context,
 +                   context->allocate_output(1, reshaped_shape, &output1));
 +    float* output_data = output1->flat<float>().data();
 +    const float* input_data = input.flat<float>().data();
-+    std::memcpy(output_data, input_data, input.dim_size(0) * output_cols * sizeof(float));
-+    std::memset(output_data + input.dim_size(0) * output_cols,
-+                0.0f,
-+                padding_rows * output_cols * sizeof(float));
++    std::memcpy(output_data, input_data,
++                static_cast<size_t>(memcpy_elems) * sizeof(float));
++    std::memset(output_data + memcpy_elems, 0.0f,
++                static_cast<size_t>(memset_elems) * sizeof(float));
 +  }
 +
 +private:
@@ -3036,7 +3122,10 @@ index 0000000000000000000000000000000000000000..ba1366d6d67cccad1e5c2cac2cbc76ff
 +                                          &result_indices));
 +  auto input_ind = input_indices_in.matrix<int64>();
 +  auto output_ind = result_indices->matrix<int64>();
-+  for (int i = 0; i < nnz; ++i) {
++  // NOTE: i must be int64_t to match nnz (int64) — on large sparse tensors
++  // with nnz > INT32_MAX a 32-bit int counter would wrap around to INT_MIN
++  // after INT_MAX, then output_ind(i, j) = ... dereferences a negative offset.
++  for (int64_t i = 0; i < nnz; ++i) {
 +    int64 id = 0;
 +    for (int j = 0; j < input_rank; ++j) {
 +      id += input_ind(i, j) * input_strides[j];
@@ -3079,7 +3168,11 @@ index 0000000000000000000000000000000000000000..ba1366d6d67cccad1e5c2cac2cbc76ff
 +    OP_REQUIRES(context, begin.dims() == 1 && begin.dim_size(0) == 2,
 +                errors::InvalidArgument("begin must be 1D with at least 2 elements"));
 +    int32 col = begin.flat<int32>().data()[1];
-+    OP_REQUIRES(context, col < slice_input.dim_size(1), errors::Internal("begin[1] must < slice_input.dim_size(1)"));
++    OP_REQUIRES(context, col >= 0,
++                errors::InvalidArgument("begin[1] must be non-negative, got ", col));
++    OP_REQUIRES(context, col < slice_input.dim_size(1),
++                errors::InvalidArgument("begin[1] must be < slice_input.dim_size(1), got ", col,
++                                        " vs ", slice_input.dim_size(1)));
 +    int64_t num_rows = slice_input.dim_size(0);
 +    auto slice_input_mat = slice_input.matrix<int64>();
 +
@@ -3095,7 +3188,10 @@ index 0000000000000000000000000000000000000000..ba1366d6d67cccad1e5c2cac2cbc76ff
 +    
 +    Tensor indices_in(DT_INT64, TensorShape({num_rows, 2}));
 +    auto indices_in_mat = indices_in.matrix<int64>();
-+    for (int i = 0; i < num_rows; ++i) {
++    // NOTE: i must be int64_t to match num_rows (int64) — on tensors with
++    // num_rows > INT32_MAX a 32-bit int counter would wrap around to INT_MIN
++    // after INT_MAX, then indices_in_mat(i, 0) = i writes at a negative offset.
++    for (int64_t i = 0; i < num_rows; ++i) {
 +        indices_in_mat(i, 0) = i;
 +        indices_in_mat(i, 1) = slice_input_mat(i, col);
 +    }
@@ -3468,13 +3564,30 @@ index 0000000000000000000000000000000000000000..eb23c7dbef55f20e11c98d7f101c4aef
 +    auto indices_vec = indices.vec<Tidx>();
 +    auto slice_input_mat = slice_input.matrix<int64>();
 +
-+    // Calculate max segment_id
++    const int64 input_rows = input_tensor.dim_size(0);
++
++    // Validate seg_id non-negative while tracking max_seg_id for batch_size.
 +    int64 max_seg_id = 0;
-+    for (int32 i = 0; i < num_indices; ++i) {
++    for (int64 i = 0; i < num_indices; ++i) {
 +      int64 seg_id = slice_input_mat(i, col);
++      OP_REQUIRES(context, seg_id >= 0,
++                  errors::InvalidArgument(
++                      "segment id must be non-negative, got ", seg_id,
++                      " at index ", i));
 +      if (seg_id > max_seg_id) {
 +        max_seg_id = seg_id;
 +      }
++    }
++    for (int64 i = 0; i < num_indices; ++i) {
++      const Tidx data_row = indices_vec(i);
++      OP_REQUIRES(context, data_row >= 0,
++                  errors::InvalidArgument(
++                      "indices must be non-negative, got ", data_row,
++                      " at index ", i));
++      OP_REQUIRES(context, data_row < input_rows,
++                  errors::InvalidArgument(
++                      "indices must be < input tensor rows ", input_rows,
++                      ", got ", data_row, " at index ", i));
 +    }
 +    const int64 batch_size = max_seg_id + 1;
 +
