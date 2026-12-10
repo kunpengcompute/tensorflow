@@ -1,8 +1,8 @@
 diff --git a/tensorflow/core/kernels/BUILD b/tensorflow/core/kernels/BUILD
-index d78d3e17679cb3bd0446ff39663745237ac75c2b..c9b3ded9a086400df0159431a98099063d280df8 100644
+index d78d3e17679cb3bd0446ff39663745237ac75c2b..8b79e0dad6cc903ad98aaa6c887c0232a58d7d5e 100644
 --- a/tensorflow/core/kernels/BUILD
 +++ b/tensorflow/core/kernels/BUILD
-@@ -45,6 +45,16 @@ load(
+@@ -45,6 +45,16 @@
      "tf_cuda_tests_tags",
  )
  load("//tensorflow/core/platform:rules_cc.bzl", "cc_library")
@@ -19,11 +19,10 @@ index d78d3e17679cb3bd0446ff39663745237ac75c2b..c9b3ded9a086400df0159431a9809906
  
  # Description:
  # Op kernel implementations for TensorFlow.
-@@ -123,6 +133,23 @@ cc_library(
-     ],
+@@ -124,6 +134,23 @@
  )
  
-+tf_kernel_library(
+ tf_kernel_library(
 +    name = "flash_attn_op",
 +    srcs = ["flash_attn_op.cc"],
 +    hdrs = ["flash_attn_op.h"],
@@ -40,10 +39,11 @@ index d78d3e17679cb3bd0446ff39663745237ac75c2b..c9b3ded9a086400df0159431a9809906
 +    visibility = ["//visibility:public"],
 +)
 +
- tf_kernel_library(
++tf_kernel_library(
      name = "strided_slice_op",
      srcs = [
-@@ -898,7 +925,7 @@ ARRAY_DEPS = [
+         "strided_slice_op.cc",
+@@ -898,7 +925,7 @@
      "//tensorflow/core/profiler/lib:scoped_memory_debug_annotation",
      "//tensorflow/core/util:bad_indices_policy",
      "@eigen_archive//:eigen3",
@@ -52,7 +52,7 @@ index d78d3e17679cb3bd0446ff39663745237ac75c2b..c9b3ded9a086400df0159431a9809906
  
  tf_kernel_library(
      name = "immutable_constant_op",
-@@ -3609,7 +3636,7 @@ tf_kernel_library(
+@@ -3609,7 +3636,7 @@
          "//tensorflow/core/protobuf:autotuning_proto_cc",
          "//tensorflow/core/util/autotune_maps:conv_parameters",
          "//tensorflow/core/util/proto:proto_utils",
@@ -61,7 +61,7 @@ index d78d3e17679cb3bd0446ff39663745237ac75c2b..c9b3ded9a086400df0159431a9809906
  )
  
  cc_library(
-@@ -3694,7 +3721,7 @@ tf_kernel_library(
+@@ -3694,7 +3721,7 @@
      deps = MATH_DEPS + [
          "//tensorflow/core/kernels/mlir_generated:cwise_op",
          "@com_google_absl//absl/base:prefetch",
@@ -70,11 +70,10 @@ index d78d3e17679cb3bd0446ff39663745237ac75c2b..c9b3ded9a086400df0159431a9809906
  )
  
  tf_kernel_library(
-@@ -3731,6 +3758,105 @@ tf_kernel_library(
-     ]) + ["@ducc//:fft_wrapper"],
+@@ -3732,6 +3759,151 @@
  )
  
-+tf_kernel_library(
+ tf_kernel_library(
 +    name = "embedding_fused_action_id_gather_op",
 +    srcs = ["embedding_fused_action_id_gather.cc"],
 +    deps = MATH_DEPS,
@@ -130,6 +129,11 @@ index d78d3e17679cb3bd0446ff39663745237ac75c2b..c9b3ded9a086400df0159431a9809906
 +    deps = MATH_DEPS,
 +)
 +
++# Aggregate bundle for all embedding_fused custom ops. The three
++# segment-reduce variants below are ARM-only (NEON/SVE intrinsics); gate them
++# on @platforms//cpu:aarch64 so non-AArch64 builds can still depend on this
++# bundle and only get the cross-platform ops. Matches the guard already used
++# in //tensorflow/core:all_kernels_impl (BUILD:670-675).
 +cc_library(
 +    name = "embedding_fused_ops",
 +    deps = [
@@ -137,23 +141,64 @@ index d78d3e17679cb3bd0446ff39663745237ac75c2b..c9b3ded9a086400df0159431a9809906
 +        ":embedding_fused_gather_op",
 +        ":embedding_fused_padding_op",
 +        ":embedding_fused_sparse_dynamic_stitch_op",
-+        ":embedding_fused_sparse_dynamic_stitch_reduce_op",
 +        ":embedding_fused_reshape_op",
-+        ":embedding_fused_sparse_segment_reduce_op",
-+        ":embedding_fused_sparse_segment_reduce_nonzero_op",
 +        ":embedding_fused_sparse_select_op",
-+    ],
++    ] + select({
++        "@platforms//cpu:aarch64": [
++            ":embedding_fused_sparse_dynamic_stitch_reduce_op",
++            ":embedding_fused_sparse_segment_reduce_op",
++            ":embedding_fused_sparse_segment_reduce_nonzero_op",
++        ],
++        "//conditions:default": [],
++    }),
 +)
 +
 +tf_cc_test(
 +    name = "embedding_fused_ops_test",
 +    size = "small",
++    # ARM-only on AArch64: runs all 9 test files (6 cross-platform + 3
++    # ARM-specific). Other platforms see srcs = [] → 0-test binary, which is
++    # OK because the cross-platform subset now lives in
++    # embedding_fused_cross_platform_ops_test below and runs everywhere.
++    srcs = select({
++        "@platforms//cpu:aarch64": [
++            "embedding_fused_action_id_gather_test.cc",
++            "embedding_fused_sparse_dynamic_stitch_test.cc",
++            "embedding_fused_sparse_dynamic_stitch_reduce_test.cc",
++            "embedding_fused_sparse_segment_reduce_test.cc",
++            "embedding_fused_sparse_segment_reduce_nonzero_test.cc",
++            "embedding_fused_padding_test.cc",
++            "embedding_fused_sparse_select_test.cc",
++            "embedding_fused_gather_test.cc",
++            "embedding_fused_sparse_reshape_test.cc",
++        ],
++        "//conditions:default": [],
++    }),
++    deps = [
++        ":ops_testutil",
++        ":ops_util",
++        ":embedding_fused_ops",
++        "//tensorflow/core:core_cpu",
++        "//tensorflow/core:framework",
++        "//tensorflow/core:lib",
++        "//tensorflow/core:protos_all_cc",
++        "//tensorflow/core:test",
++        "//tensorflow/core:test_main",
++        "//tensorflow/core:testlib",
++    ],
++)
++
++# Cross-platform subset: 6 op tests that do not pull in any ARM-only NEON/SVE
++# kernel. Runs on every architecture so x86 CI keeps regression signals for
++# these ops. Depends on the same embedding_fused_ops aggregate bundle — on
++# non-AArch64 that bundle only yields the 6 cross-platform kernels, so the
++# test srcs (which only exercise those ops) are fully satisfied.
++tf_cc_test(
++    name = "embedding_fused_cross_platform_ops_test",
++    size = "small",
 +    srcs = [
 +        "embedding_fused_action_id_gather_test.cc",
 +        "embedding_fused_sparse_dynamic_stitch_test.cc",
-+        "embedding_fused_sparse_dynamic_stitch_reduce_test.cc",
-+        "embedding_fused_sparse_segment_reduce_test.cc",
-+        "embedding_fused_sparse_segment_reduce_nonzero_test.cc",
 +        "embedding_fused_padding_test.cc",
 +        "embedding_fused_sparse_select_test.cc",
 +        "embedding_fused_gather_test.cc",
@@ -173,10 +218,11 @@ index d78d3e17679cb3bd0446ff39663745237ac75c2b..c9b3ded9a086400df0159431a9809906
 +    ],
 +)
 +
- tf_kernel_library(
++tf_kernel_library(
      name = "reduction_ops",
      features = if_cuda(["-layering_check"]),
-@@ -3914,6 +4040,7 @@ tf_cuda_cc_test(
+     gpu_srcs = ["reduction_gpu_kernels.cu.h"],
+@@ -3914,6 +4086,7 @@
      srcs = ["matmul_op_test.cc"],
      deps = [
          ":matmul_op",
@@ -184,7 +230,7 @@ index d78d3e17679cb3bd0446ff39663745237ac75c2b..c9b3ded9a086400df0159431a9809906
          ":ops_testutil",
          ":ops_util",
          ":quantized_ops",
-@@ -3935,6 +4062,31 @@ tf_cuda_cc_test(
+@@ -3935,6 +4108,31 @@
      ],
  )
  
@@ -216,7 +262,7 @@ index d78d3e17679cb3bd0446ff39663745237ac75c2b..c9b3ded9a086400df0159431a9809906
  tf_cuda_cc_test(
      name = "scan_ops_test",
      size = "small",
-@@ -4378,6 +4530,24 @@ tf_kernel_library(
+@@ -4378,6 +4576,24 @@
      ]) + [
          ":gpu_prim_hdrs",
          ":loose_headers",
@@ -241,7 +287,7 @@ index d78d3e17679cb3bd0446ff39663745237ac75c2b..c9b3ded9a086400df0159431a9809906
      ],
  )
  
-@@ -5237,7 +5407,7 @@ tf_kernel_library(
+@@ -5237,7 +5453,7 @@
          "//tensorflow/core/framework:bounds_check",
          "//tensorflow/core/util:determinism_for_kernels",
          "@eigen_archive//:eigen3",
@@ -535,10 +581,10 @@ index 502654ca09765eb0a28d3a98b51f907a171b3b68..fb1db32878845069e1035fef18cb6bc1
      auto rhs = b.matrix<T>();
      auto out = output->matrix<T>();
 diff --git a/tensorflow/core/kernels/matmul_op_impl.h b/tensorflow/core/kernels/matmul_op_impl.h
-index 50517dc9a2c6e5b6f174c5d92efa4742a719d0ba..ba1265c77f16ca13a45a1b231e534b5c57a84532 100644
+index 50517dc9a2c6e5b6f174c5d92efa4742a719d0ba..c89c74703ef72fae7d982aea401ab9e61a1d3f5f 100644
 --- a/tensorflow/core/kernels/matmul_op_impl.h
 +++ b/tensorflow/core/kernels/matmul_op_impl.h
-@@ -45,6 +45,7 @@ limitations under the License.
+@@ -45,6 +45,7 @@
  #include "tensorflow/core/util/matmul_autotune.h"
  #include "tensorflow/core/util/matmul_bcast.h"
  #include "tensorflow/core/util/work_sharder.h"
@@ -546,7 +592,7 @@ index 50517dc9a2c6e5b6f174c5d92efa4742a719d0ba..ba1265c77f16ca13a45a1b231e534b5c
  
  #if defined(TENSORFLOW_USE_CUSTOM_CONTRACTION_KERNEL)
  #include "xla/tsl/framework/contraction/eigen_contraction_kernel.h"
-@@ -68,6 +69,10 @@ limitations under the License.
+@@ -68,6 +69,10 @@
  #endif
  #endif
  
@@ -557,20 +603,29 @@ index 50517dc9a2c6e5b6f174c5d92efa4742a719d0ba..ba1265c77f16ca13a45a1b231e534b5c
  namespace tensorflow {
  
  typedef Eigen::ThreadPoolDevice CPUDevice;
-@@ -965,6 +970,24 @@ class BaseBatchMatMulOp : public OpKernel {
+@@ -965,6 +970,33 @@
        f(ctx->eigen_device<Device>(), out->flat<Tout>());
        return;
      }
 +#if defined(ENABLE_KDNN)
 +    int dims = in0.shape().dims();
++    int dims1 = in1.shape().dims();
 +    bool trans_x = (adj_x_ || trans_x_);
 +    bool trans_y = (adj_y_ || trans_y_);
 +
++    // KDNN supports up to 5 batch dimensions. The batched path calls
++    // MakeInfo(&in0) and MakeInfo(&in1) internally, which build fixed-size
++    // five-dim descriptors {1,1,1,M,K} / {1,1,1,K,N} by iterating every
++    // input dimension and padding higher slots with ones. A rank-6+ tensor
++    // would walk off the descriptor vector (d5[-1] for dims=6). Check both
++    // inputs here — broadcasting allows in0 and in1 to have different ranks,
++    // the original guard on dims alone was not sufficient.
 +    if (IsKDNNEnabled()
 +        && std::is_same<Ta, float>::value
 +        && std::is_same<Tb, float>::value
 +        && std::is_same<Tout, float>::value
-+        && dims >= 2 && dims <= 5) {
++        && dims >= 2 && dims <= 5
++        && dims1 >= 2 && dims1 <= 5) {
 +      if (batch_size == 1) {
 +        kdnnGemm(ctx, in0_reshaped, in1_reshaped, out, trans_x, trans_y);
 +      } else {
@@ -3371,10 +3426,10 @@ index 0000000000000000000000000000000000000000..da1748fc95a8780d8ec1584ef40799d0
 \ No newline at end of file
 diff --git a/third_party/KDNN/kdnn_adapter.h b/third_party/KDNN/kdnn_adapter.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..138b66237f3b36a893cd60521e94f1e957f657b2
+index 0000000000000000000000000000000000000000..a3b52f5a47d0ba48384aade7787ff4477afc17c2
 --- /dev/null
 +++ b/third_party/KDNN/kdnn_adapter.h
-@@ -0,0 +1,308 @@
+@@ -0,0 +1,359 @@
 +/* Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
 +
 +Licensed under the Apache License, Version 2.0 (the "License");
@@ -3408,9 +3463,13 @@ index 0000000000000000000000000000000000000000..138b66237f3b36a893cd60521e94f1e9
 +
 +inline void kdnnFusedGemm(OpKernelContext* ctx, const Tensor& a, const Tensor& b, Tensor* out,
 +                    bool fusion_relu, bool trans_x, bool trans_y) {
-+  int m = a.dim_size(0);
-+  int n = b.dim_size(trans_y ? 0 : 1);
-+  int k = b.dim_size(trans_y ? 1 : 0);
++  // Use int64_t so we do not silently truncate TensorFlow's int64 dim_size
++  // into int when constructing KDNN descriptors. The caller in matmul_op_fused.cc
++  // already bounds-checks m/n/k against INT_MAX before dispatching here, but
++  // this function is public — keep the local type consistent with KDNN::TensorInfo.
++  const int64_t m = a.dim_size(0);
++  const int64_t n = b.dim_size(trans_y ? 0 : 1);
++  const int64_t k = b.dim_size(trans_y ? 1 : 0);
 +  const float *A = a.flat<float>().data();
 +  const float *B = b.flat<float>().data();
 +  float *C = out->flat<float>().data();
@@ -3532,9 +3591,22 @@ index 0000000000000000000000000000000000000000..138b66237f3b36a893cd60521e94f1e9
 +  const tensorflow::TensorShape& shape = tensor->shape();
 +  int dims = shape.dims();
 +
++  // KDNN's Gemm kernels only accept up to 5 dimensions (3 batch dims + 2
++  // matrix dims) in their ABCDE layout descriptor. The call sites in
++  // kdnnGemm() / kdnnBatchGemm() already guard with rank ∈ [2, 5] before
++  // reaching here. DCHECK catches violations in debug builds; the clamp is
++  // defensive for any future caller that bypasses the Gemm entry points.
++  // dims < 2 cannot occur in practice — we always see rank-3 reshaped or
++  // higher tensors from the matmul path.
++  DCHECK_GE(dims, 2);
++  DCHECK_LE(dims, 5);
++  if (dims > 5) {
++    dims = 5;
++  }
++
 +  std::vector<int64_t> d5 = {1, 1, 1, 1, 1};
 +  for (int i = 0; i < dims; ++i) {
-+    d5[4 - i] = shape.dim_size(dims - 1 - i);
++    d5[4 - i] = shape.dim_size(shape.dims() - 1 - i);
 +  }
 +
 +  if (transposed) {
@@ -3549,26 +3621,50 @@ index 0000000000000000000000000000000000000000..138b66237f3b36a893cd60521e94f1e9
 +}
 +
 +inline KDNN::TensorInfo MakeOutputInfo(const KDNN::TensorInfo &tensorA, const KDNN::TensorInfo &tensorB) {
-+  int dims = tensorA.GetNumDims();
++  // KDNN ABCDE layout: slots 0-2 carry up to 3 batch dims (left to right),
++  // slot 3 is logical rows(M), slot 4 is logical cols(K). MakeInfo() swaps
++  // slots 3/4 on transpose and pairs it with Layout::ABCED — Layout already
++  // encodes the transposition, so slot 3 always holds rows and slot 4 always
++  // holds cols regardless of whether either input was transposed. Do NOT
++  // re-read slots by transpose flag here; the swap has already folded the
++  // correct row/col values into each slot.
++  //
++  // What MakeOutputInfo *does* need to handle: A and B can have different
++  // numbers of dims under broadcasting. Use the larger dims for the batch
++  // loop and pad missing slots with 1 so that GetNumDims() never underflows.
 +  std::vector<int64_t> d5 = {1, 1, 1, 1, 1};
++  const int dimsA = tensorA.GetNumDims();
++  const int dimsB = tensorB.GetNumDims();
++  const int dims = std::max(dimsA, dimsB);
 +  for (int i = 0; i < dims - 2; ++i) {
-+    d5[i] = std::max(tensorA.GetDims()[i], tensorB.GetDims()[i]);
++    const int64_t a = (i < dimsA) ? tensorA.GetDims()[i] : 1;
++    const int64_t b = (i < dimsB) ? tensorB.GetDims()[i] : 1;
++    d5[i] = std::max(a, b);
 +  }
-+  d5[3] = tensorA.GetDims()[3];
-+  d5[4] = tensorB.GetDims()[4];
++  d5[3] = tensorA.GetDims()[3];  // dst M = A's rows (already post-swap)
++  d5[4] = tensorB.GetDims()[4];  // dst N = B's cols (already post-swap)
 +  return KDNN::TensorInfo(
 +    {d5[0], d5[1], d5[2], d5[3], d5[4]},
 +    KDNN::Element::TypeT::F32, KDNN::Layout::ABCDE
 +  );
 +}
 +
-+inline void kdnnGemm(const OpKernelContext* ctx, const Tensor& a, const Tensor& b, Tensor* out,
++inline void kdnnGemm(OpKernelContext* ctx, const Tensor& a, const Tensor& b, Tensor* out,
 +                     bool trans_x, bool trans_y) {
 +  const int a_rank = a.dims();
 +  const int b_rank = b.dims();
-+  int m = a.dim_size(trans_x ? a_rank - 1 : a_rank - 2);
-+  int n = b.dim_size(trans_y ? b_rank - 2 : b_rank - 1);
-+  int k = b.dim_size(trans_y ? b_rank - 1 : b_rank - 2);
++  // KDNN Gemm fixed to 2D AB/BA descriptor.
++  if (a_rank < 2 || b_rank < 2 || a_rank > 5 || b_rank > 5) {
++    ctx->CtxFailure(errors::InvalidArgument(
++        "kdnnGemm: input rank out of KDNN-supported range [2, 5]. "
++        "a rank=", a_rank, " b rank=", b_rank));
++    return;
++  }
++  // int64_t to avoid silently truncating TensorFlow's int64 dim_size when we
++  // hand the descriptors over to KDNN. KDNN::TensorInfo accepts int64 dims.
++  const int64_t m = a.dim_size(trans_x ? a_rank - 1 : a_rank - 2);
++  const int64_t n = b.dim_size(trans_y ? b_rank - 2 : b_rank - 1);
++  const int64_t k = b.dim_size(trans_y ? b_rank - 1 : b_rank - 2);
 +  const float *A = a.flat<float>().data();
 +  const float *B = b.flat<float>().data();
 +  float *C = out->flat<float>().data();
@@ -3586,8 +3682,18 @@ index 0000000000000000000000000000000000000000..138b66237f3b36a893cd60521e94f1e9
 +  KDNN::Threading::DeactivateThreadpool();
 +}
 +
-+inline void kdnnBatchGemm(const OpKernelContext* ctx, const Tensor& a, const Tensor& b, Tensor* out,
++inline void kdnnBatchGemm(OpKernelContext* ctx, const Tensor& a, const Tensor& b, Tensor* out,
 +                          bool trans_x, bool trans_y) {
++  // KDNN batch Gemm fixed to 5 dims (3 batch + 2 matrix).
++  const int a_rank = a.dims();
++  const int b_rank = b.dims();
++  if (a_rank < 2 || a_rank > 5 || b_rank < 2 || b_rank > 5) {
++    ctx->CtxFailure(errors::InvalidArgument(
++        "kdnnBatchGemm: input rank out of KDNN-supported range [2, 5]. "
++        "a rank=", a_rank, " b rank=", b_rank));
++    return;
++  }
++
 +  const float *A = a.flat<float>().data();
 +  const float *B = b.flat<float>().data();
 +  float *C = out->flat<float>().data();
@@ -3683,7 +3789,6 @@ index 0000000000000000000000000000000000000000..138b66237f3b36a893cd60521e94f1e9
 +
 +}// namespace tensorflow
 +#endif
-\ No newline at end of file
 diff --git a/third_party/KDNN/kdnn_layout_adapter.h b/third_party/KDNN/kdnn_layout_adapter.h
 new file mode 100644
 index 0000000000000000000000000000000000000000..8ec1547615ae5691cc29997df9a922d8cc2a2dc5
