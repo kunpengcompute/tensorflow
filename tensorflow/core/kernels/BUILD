@@ -3841,13 +3841,10 @@ cc_library(
 tf_cc_test(
     name = "embedding_fused_ops_test",
     size = "small",
-    # Gate srcs on the same aarch64 constraint used by the aggregate bundle
-    # and //tensorflow/core:all_kernels_impl. The three segment-reduce kernels
-    # pull in <arm_neon.h> or <arm_sve.h> and #error on non-AArch64, so the
-    # whole test target must stay ARM-only. The cross-platform op tests
-    # (action_id_gather, gather, padding, sparse_dynamic_stitch, reshape,
-    # sparse_select) can be split out later once those ops have standalone
-    # kernel_library targets that don't pull the ARM-only ones.
+    # ARM-only on AArch64: runs all 9 test files (6 cross-platform + 3
+    # ARM-specific). Other platforms see srcs = [] → 0-test binary, which is
+    # OK because the cross-platform subset now lives in
+    # embedding_fused_cross_platform_ops_test below and runs everywhere.
     srcs = select({
         "@platforms//cpu:aarch64": [
             "embedding_fused_action_id_gather_test.cc",
@@ -3862,6 +3859,36 @@ tf_cc_test(
         ],
         "//conditions:default": [],
     }),
+    deps = [
+        ":ops_testutil",
+        ":ops_util",
+        ":embedding_fused_ops",
+        "//tensorflow/core:core_cpu",
+        "//tensorflow/core:framework",
+        "//tensorflow/core:lib",
+        "//tensorflow/core:protos_all_cc",
+        "//tensorflow/core:test",
+        "//tensorflow/core:test_main",
+        "//tensorflow/core:testlib",
+    ],
+)
+
+# Cross-platform subset: 6 op tests that do not pull in any ARM-only NEON/SVE
+# kernel. Runs on every architecture so x86 CI keeps regression signals for
+# these ops. Depends on the same embedding_fused_ops aggregate bundle — on
+# non-AArch64 that bundle only yields the 6 cross-platform kernels, so the
+# test srcs (which only exercise those ops) are fully satisfied.
+tf_cc_test(
+    name = "embedding_fused_cross_platform_ops_test",
+    size = "small",
+    srcs = [
+        "embedding_fused_action_id_gather_test.cc",
+        "embedding_fused_sparse_dynamic_stitch_test.cc",
+        "embedding_fused_padding_test.cc",
+        "embedding_fused_sparse_select_test.cc",
+        "embedding_fused_gather_test.cc",
+        "embedding_fused_sparse_reshape_test.cc",
+    ],
     deps = [
         ":ops_testutil",
         ":ops_util",
