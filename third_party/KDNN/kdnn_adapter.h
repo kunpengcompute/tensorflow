@@ -31,9 +31,13 @@ namespace tensorflow {
 
 inline void kdnnFusedGemm(OpKernelContext* ctx, const Tensor& a, const Tensor& b, Tensor* out,
                     bool fusion_relu, bool trans_x, bool trans_y) {
-  int m = a.dim_size(0);
-  int n = b.dim_size(trans_y ? 0 : 1);
-  int k = b.dim_size(trans_y ? 1 : 0);
+  // Use int64_t so we do not silently truncate TensorFlow's int64 dim_size
+  // into int when constructing KDNN descriptors. The caller in matmul_op_fused.cc
+  // already bounds-checks m/n/k against INT_MAX before dispatching here, but
+  // this function is public — keep the local type consistent with KDNN::TensorInfo.
+  const int64_t m = a.dim_size(0);
+  const int64_t n = b.dim_size(trans_y ? 0 : 1);
+  const int64_t k = b.dim_size(trans_y ? 1 : 0);
   const float *A = a.flat<float>().data();
   const float *B = b.flat<float>().data();
   float *C = out->flat<float>().data();
@@ -155,9 +159,22 @@ inline KDNN::TensorInfo MakeInfo(const tensorflow::Tensor* tensor, bool transpos
   const tensorflow::TensorShape& shape = tensor->shape();
   int dims = shape.dims();
 
+  // KDNN's Gemm kernels only accept up to 5 dimensions (3 batch dims + 2
+  // matrix dims) in their ABCDE layout descriptor. The call sites in
+  // kdnnGemm() / kdnnBatchGemm() already guard with rank ∈ [2, 5] before
+  // reaching here. DCHECK catches violations in debug builds; the clamp is
+  // defensive for any future caller that bypasses the Gemm entry points.
+  // dims < 2 cannot occur in practice — we always see rank-3 reshaped or
+  // higher tensors from the matmul path.
+  DCHECK_GE(dims, 2);
+  DCHECK_LE(dims, 5);
+  if (dims > 5) {
+    dims = 5;
+  }
+
   std::vector<int64_t> d5 = {1, 1, 1, 1, 1};
   for (int i = 0; i < dims; ++i) {
-    d5[4 - i] = shape.dim_size(dims - 1 - i);
+    d5[4 - i] = shape.dim_size(shape.dims() - 1 - i);
   }
 
   if (transposed) {
@@ -172,26 +189,50 @@ inline KDNN::TensorInfo MakeInfo(const tensorflow::Tensor* tensor, bool transpos
 }
 
 inline KDNN::TensorInfo MakeOutputInfo(const KDNN::TensorInfo &tensorA, const KDNN::TensorInfo &tensorB) {
-  int dims = tensorA.GetNumDims();
+  // KDNN ABCDE layout: slots 0-2 carry up to 3 batch dims (left to right),
+  // slot 3 is logical rows(M), slot 4 is logical cols(K). MakeInfo() swaps
+  // slots 3/4 on transpose and pairs it with Layout::ABCED — Layout already
+  // encodes the transposition, so slot 3 always holds rows and slot 4 always
+  // holds cols regardless of whether either input was transposed. Do NOT
+  // re-read slots by transpose flag here; the swap has already folded the
+  // correct row/col values into each slot.
+  //
+  // What MakeOutputInfo *does* need to handle: A and B can have different
+  // numbers of dims under broadcasting. Use the larger dims for the batch
+  // loop and pad missing slots with 1 so that GetNumDims() never underflows.
   std::vector<int64_t> d5 = {1, 1, 1, 1, 1};
+  const int dimsA = tensorA.GetNumDims();
+  const int dimsB = tensorB.GetNumDims();
+  const int dims = std::max(dimsA, dimsB);
   for (int i = 0; i < dims - 2; ++i) {
-    d5[i] = std::max(tensorA.GetDims()[i], tensorB.GetDims()[i]);
+    const int64_t a = (i < dimsA) ? tensorA.GetDims()[i] : 1;
+    const int64_t b = (i < dimsB) ? tensorB.GetDims()[i] : 1;
+    d5[i] = std::max(a, b);
   }
-  d5[3] = tensorA.GetDims()[3];
-  d5[4] = tensorB.GetDims()[4];
+  d5[3] = tensorA.GetDims()[3];  // dst M = A's rows (already post-swap)
+  d5[4] = tensorB.GetDims()[4];  // dst N = B's cols (already post-swap)
   return KDNN::TensorInfo(
     {d5[0], d5[1], d5[2], d5[3], d5[4]},
     KDNN::Element::TypeT::F32, KDNN::Layout::ABCDE
   );
 }
 
-inline void kdnnGemm(const OpKernelContext* ctx, const Tensor& a, const Tensor& b, Tensor* out,
+inline void kdnnGemm(OpKernelContext* ctx, const Tensor& a, const Tensor& b, Tensor* out,
                      bool trans_x, bool trans_y) {
   const int a_rank = a.dims();
   const int b_rank = b.dims();
-  int m = a.dim_size(trans_x ? a_rank - 1 : a_rank - 2);
-  int n = b.dim_size(trans_y ? b_rank - 2 : b_rank - 1);
-  int k = b.dim_size(trans_y ? b_rank - 1 : b_rank - 2);
+  // KDNN Gemm fixed to 2D AB/BA descriptor.
+  if (a_rank < 2 || b_rank < 2 || a_rank > 5 || b_rank > 5) {
+    ctx->CtxFailure(errors::InvalidArgument(
+        "kdnnGemm: input rank out of KDNN-supported range [2, 5]. "
+        "a rank=", a_rank, " b rank=", b_rank));
+    return;
+  }
+  // int64_t to avoid silently truncating TensorFlow's int64 dim_size when we
+  // hand the descriptors over to KDNN. KDNN::TensorInfo accepts int64 dims.
+  const int64_t m = a.dim_size(trans_x ? a_rank - 1 : a_rank - 2);
+  const int64_t n = b.dim_size(trans_y ? b_rank - 2 : b_rank - 1);
+  const int64_t k = b.dim_size(trans_y ? b_rank - 1 : b_rank - 2);
   const float *A = a.flat<float>().data();
   const float *B = b.flat<float>().data();
   float *C = out->flat<float>().data();
@@ -209,8 +250,18 @@ inline void kdnnGemm(const OpKernelContext* ctx, const Tensor& a, const Tensor& 
   KDNN::Threading::DeactivateThreadpool();
 }
 
-inline void kdnnBatchGemm(const OpKernelContext* ctx, const Tensor& a, const Tensor& b, Tensor* out,
+inline void kdnnBatchGemm(OpKernelContext* ctx, const Tensor& a, const Tensor& b, Tensor* out,
                           bool trans_x, bool trans_y) {
+  // KDNN batch Gemm fixed to 5 dims (3 batch + 2 matrix).
+  const int a_rank = a.dims();
+  const int b_rank = b.dims();
+  if (a_rank < 2 || a_rank > 5 || b_rank < 2 || b_rank > 5) {
+    ctx->CtxFailure(errors::InvalidArgument(
+        "kdnnBatchGemm: input rank out of KDNN-supported range [2, 5]. "
+        "a rank=", a_rank, " b rank=", b_rank));
+    return;
+  }
+
   const float *A = a.flat<float>().data();
   const float *B = b.flat<float>().data();
   float *C = out->flat<float>().data();

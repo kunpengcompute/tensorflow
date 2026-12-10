@@ -61,6 +61,7 @@ tf_cc_test(
     srcs = ["graph_opt_test.cc"],
     tags = ["no_rocm"],
     deps = [
+        ":annc_graph_opt",
         ":flash_attn_graph_opt",
         "//tensorflow/cc:cc_ops",
         "//tensorflow/core:framework",

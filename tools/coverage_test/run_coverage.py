@@ -406,13 +406,16 @@ def run_feature_with_coverage(
     print(f"Total targets: {len(results)}")
     print(f"Passed: {len(results) - failed_count}")
     print(f"Failed: {failed_count}")
+    asan_total = 0
     if enable_asan:
         asan_total = sum(r.get("asan_error_count", 0) for r in results)
         print(f"ASAN findings: {asan_total}")
     print(f"Report: {report_file}")
     print(f"{'=' * 70}\n")
 
-    return 0 if failed_count == 0 else 1
+    # 单特性路径同样需要 ASAN 门禁：有任何发现即视为失败。
+    has_asan_failures = enable_asan and asan_total > 0
+    return 0 if failed_count == 0 and not has_asan_failures else 1
 
 
 def run_all_with_coverage(
@@ -528,13 +531,18 @@ def run_all_with_coverage(
     print(f"Total targets: {len(all_results)}")
     print(f"Passed: {passed_count}")
     print(f"Failed: {failed_count}")
+    asan_total = 0
     if enable_asan:
         asan_total = sum(r.get("asan_error_count", 0) for r in all_results)
         print(f"ASAN findings: {asan_total}")
     print(f"Report: {report_file}")
     print(f"{'=' * 70}\n")
 
-    return 0 if failed_count == 0 else 1
+    # ASAN 发现也算门禁失败（任何 target 的 discover 数 > 0 则整体失败）。
+    # 注释里 "recover 模式不失败用例" 指 gtest 进程不会因 ASAN 崩溃；
+    # 但门禁本身必须因 ASAN 发现而返回非零退出码，否则 CI 会静默通过。
+    has_asan_failures = enable_asan and asan_total > 0
+    return 0 if failed_count == 0 and not has_asan_failures else 1
 
 
 def main():

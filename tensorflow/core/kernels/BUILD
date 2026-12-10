@@ -3814,6 +3814,11 @@ tf_kernel_library(
     deps = MATH_DEPS,
 )
 
+# Aggregate bundle for all embedding_fused custom ops. The three
+# segment-reduce variants below are ARM-only (NEON/SVE intrinsics); gate them
+# on @platforms//cpu:aarch64 so non-AArch64 builds can still depend on this
+# bundle and only get the cross-platform ops. Matches the guard already used
+# in //tensorflow/core:all_kernels_impl (BUILD:670-675).
 cc_library(
     name = "embedding_fused_ops",
     deps = [
@@ -3821,23 +3826,64 @@ cc_library(
         ":embedding_fused_gather_op",
         ":embedding_fused_padding_op",
         ":embedding_fused_sparse_dynamic_stitch_op",
-        ":embedding_fused_sparse_dynamic_stitch_reduce_op",
         ":embedding_fused_reshape_op",
-        ":embedding_fused_sparse_segment_reduce_op",
-        ":embedding_fused_sparse_segment_reduce_nonzero_op",
         ":embedding_fused_sparse_select_op",
-    ],
+    ] + select({
+        "@platforms//cpu:aarch64": [
+            ":embedding_fused_sparse_dynamic_stitch_reduce_op",
+            ":embedding_fused_sparse_segment_reduce_op",
+            ":embedding_fused_sparse_segment_reduce_nonzero_op",
+        ],
+        "//conditions:default": [],
+    }),
 )
 
 tf_cc_test(
     name = "embedding_fused_ops_test",
     size = "small",
+    # ARM-only on AArch64: runs all 9 test files (6 cross-platform + 3
+    # ARM-specific). Other platforms see srcs = [] → 0-test binary, which is
+    # OK because the cross-platform subset now lives in
+    # embedding_fused_cross_platform_ops_test below and runs everywhere.
+    srcs = select({
+        "@platforms//cpu:aarch64": [
+            "embedding_fused_action_id_gather_test.cc",
+            "embedding_fused_sparse_dynamic_stitch_test.cc",
+            "embedding_fused_sparse_dynamic_stitch_reduce_test.cc",
+            "embedding_fused_sparse_segment_reduce_test.cc",
+            "embedding_fused_sparse_segment_reduce_nonzero_test.cc",
+            "embedding_fused_padding_test.cc",
+            "embedding_fused_sparse_select_test.cc",
+            "embedding_fused_gather_test.cc",
+            "embedding_fused_sparse_reshape_test.cc",
+        ],
+        "//conditions:default": [],
+    }),
+    deps = [
+        ":ops_testutil",
+        ":ops_util",
+        ":embedding_fused_ops",
+        "//tensorflow/core:core_cpu",
+        "//tensorflow/core:framework",
+        "//tensorflow/core:lib",
+        "//tensorflow/core:protos_all_cc",
+        "//tensorflow/core:test",
+        "//tensorflow/core:test_main",
+        "//tensorflow/core:testlib",
+    ],
+)
+
+# Cross-platform subset: 6 op tests that do not pull in any ARM-only NEON/SVE
+# kernel. Runs on every architecture so x86 CI keeps regression signals for
+# these ops. Depends on the same embedding_fused_ops aggregate bundle — on
+# non-AArch64 that bundle only yields the 6 cross-platform kernels, so the
+# test srcs (which only exercise those ops) are fully satisfied.
+tf_cc_test(
+    name = "embedding_fused_cross_platform_ops_test",
+    size = "small",
     srcs = [
         "embedding_fused_action_id_gather_test.cc",
         "embedding_fused_sparse_dynamic_stitch_test.cc",
-        "embedding_fused_sparse_dynamic_stitch_reduce_test.cc",
-        "embedding_fused_sparse_segment_reduce_test.cc",
-        "embedding_fused_sparse_segment_reduce_nonzero_test.cc",
         "embedding_fused_padding_test.cc",
         "embedding_fused_sparse_select_test.cc",
         "embedding_fused_gather_test.cc",
