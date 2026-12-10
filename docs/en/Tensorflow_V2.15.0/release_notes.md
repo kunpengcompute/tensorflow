@@ -21,7 +21,7 @@
 
 | OS | CPU Type | Compiler |
 | --- | --- | --- |
-| openEuler 24.03 LTS SP3 | New Kunpeng 920 processor model | GCC 12.3.1 |
+| openEuler 22.03 LTS SP3 | New Kunpeng 920 processor model | GCC 12.3.1 |
 | openEuler 24.03 LTS SP3 | Kunpeng 950 processor | GCC 12.3.1 |
 
 ### Virus Scan Results

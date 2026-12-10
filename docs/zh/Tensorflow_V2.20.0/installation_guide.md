@@ -13,7 +13,7 @@
 | GCC/G++ | 12.3.1 |
 | Bazel | 7.4.1 |
 | Python | 3.11.x |
-| CUDA  | 12.8.0 |
+| CUDA | 12.8.0 |
 | CuDNN | 9.5.0 |
 
 ## 安装基础依赖
@@ -64,7 +64,24 @@ TensorFlow V2.20.0使用官方指定的Bazel 7.4.1构建。Bazel安装方法请�
 
 #### 安装CUDA
 
-  1. 禁用nouveau驱动。
+1. 检查硬件与系统：检查显卡是否存在，并安装依赖。
+
+      ```bash
+      lspci | grep -i nvidia
+      yum install -y gcc make dkms
+      yum install -y kernel-devel-$(uname -r) kernel-headers-$(uname -r)
+      ```
+
+      有回显信息即表示NVIDIA显卡存在，回显中第一行为GPU设备信息，类似如下信息。
+
+      ```output
+      2a:00.0 VGA compatible controller: NVIDIA Corporation Device 2685 (rev a1)
+      2a:00.1 Audio device: NVIDIA Corporation AD102 High Definition Audio Controller (rev a1)
+      ```
+
+      确认GPU支持CUDA：访问“[NVIDIA CUDA-GPU列表](https://developer.nvidia.com/cuda-gpus)”，在列表中查询GPU型号，查询到该型号即表明GPU支持CUDA。
+
+2. 禁用nouveau驱动。
   
      检查系统是否加载nouveau驱动，若有输出则代表启用了nouveau驱动，需要禁用nouveau驱动。
 
@@ -72,13 +89,13 @@ TensorFlow V2.20.0使用官方指定的Bazel 7.4.1构建。Bazel安装方法请�
      lsmod | grep nouveau
      ```
   
-  2. 下载CUDA工具包。
+3. 下载CUDA工具包。
 
      CUDA 12.8官网下载链接“[CUDA Toolkit 12.8 Downloads](https://developer.nvidia.com/cuda-12-8-0-download-archive?target_os=Linux&target_arch=arm64-sbsa&Compilation=Native&Distribution=RHEL&target_version=8)”。
 
      下载对应版本的CUDA工具包，且仅需下载CUDA工具包，无需单独下载GPU驱动。CUDA工具包`cuda_12.8.0_***_linux_sbsa.run`内含GPU驱动。
 
-  3. 安装CUDA工具包。
+4. 安装CUDA工具包。
 
      安装工具包，赋予可执行权限并运行.run文件，根据提示完成安装。
 
@@ -88,7 +105,7 @@ TensorFlow V2.20.0使用官方指定的Bazel 7.4.1构建。Bazel安装方法请�
 
      添加环境变量。安装完成后，需要将CUDA路径添加到系统环境变量（建议采用默认安装路径`/usr/local/cuda-12.8`）。
 
-  4. 验证安装。
+5. 验证安装。
   
      检查CUDA版本，若输出CUDA 12.8.0相关信息，则安装成功。
 
@@ -327,7 +344,7 @@ pip install bazel-bin/tensorflow/tools/pip_package/wheel_house/tensorflow-2.20.0
 >
 >若要构建支持ANNC GPU算子的TensorFlow，请编译包含GPU支持的TensorFlow。
 
-`kdnn-annc`和`full-default`特性组合包含ANNC静态图融合的GPU算子。GPU算子实现依赖CUDA，必须构建GPU版本。`common-only`和`kdnn-core`组合不包含GPU算子，使用上述“[构建TensorFlow pip包](#构建tensorflow-pip包)”章节的CPU流程构建即可。
+`kdnn-annc`和`full-default`特性组合包含ANNC静态图融合的GPU算子。GPU算子实现依赖CUDA，必须构建GPU版本。`common-only`和`kdnn-core`组合不包含GPU算子，使用上述“[安装基础依赖](#安装基础依赖)”和“[构建TensorFlow pip包](#构建tensorflow-pip包)”章节的CPU流程构建即可。
 
 #### 环境要求
 
@@ -340,56 +357,7 @@ pip install bazel-bin/tensorflow/tools/pip_package/wheel_house/tensorflow-2.20.0
 
 CUDA安装路径建议为`/usr/local/cuda-12.8`。
 
-1. 安装CUDA。
-
-   1. 检查硬件与系统：检查显卡是否存在，并安装依赖。
-
-      ```bash
-      lspci | grep -i nvidia
-      yum install -y gcc make dkms
-      yum install -y kernel-devel-$(uname -r) kernel-headers-$(uname -r)
-      ```
-
-      有回显信息即表示NVIDIA显卡存在，回显中第一行为GPU设备信息，类似如下信息。
-
-      ```output
-      2a:00.0 VGA compatible controller: NVIDIA Corporation Device 2685 (rev a1)
-      2a:00.1 Audio device: NVIDIA Corporation AD102 High Definition Audio Controller (rev a1)
-      ```
-
-      确认GPU支持CUDA：访问“[NVIDIA CUDA-GPU列表](https://developer.nvidia.com/cuda-gpus)”，在列表中查询GPU型号，查询到该型号即表明GPU支持CUDA。
-
-   2. 禁用nouveau驱动。
-
-      检查系统是否加载nouveau驱动，若有输出则代表启用了nouveau驱动，需要禁用nouveau驱动。
-
-      ```bash
-      lsmod | grep nouveau
-      ```
-
-   3. 下载CUDA工具包。
-
-      CUDA 12.8官网下载链接“[CUDA Toolkit 12.8 Downloads](https://developer.nvidia.com/cuda-12-8-0-download-archive?target_os=Linux&target_arch=arm64-sbsa&Compilation=Native&Distribution=RHEL&target_version=8)”。
-
-      下载对应版本的CUDA工具包，且仅需下载CUDA工具包，无需单独下载GPU驱动。CUDA工具包`cuda_12.8.0_***_linux_sbsa.run`内含GPU驱动。
-
-   4. 安装CUDA工具包。
-
-      安装工具包，赋予可执行权限并运行.run文件，根据提示完成安装。
-
-      ```bash
-      ./cuda_12.8.0_***_linux_sbsa.run
-      ```
-
-      添加环境变量。安装完成后，需要将CUDA路径添加到系统环境变量（建议采用默认安装路径`/usr/local/cuda-12.8`）。
-
-   5. 验证安装。
-
-      检查CUDA版本，若输出CUDA 12.8.0相关信息，则安装成功。
-
-      ```bash
-      nvcc --version
-      ```
+安装CUDA的具体方法请参见[安装CUDA](#安装cuda)章节。
 
 #### 配置bazel
 

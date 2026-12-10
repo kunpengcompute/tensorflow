@@ -173,7 +173,7 @@ The Kunpeng TensorFlow Serving thread scheduling optimization feature provides t
 |KDNN|Kunpeng Deep Neural Network Library|
 |NUMA|Non-Uniform Memory Access|
 |ANNC|Accelerated Neural Network Compiler|
-|XLA|eXternal Linear Algebra Compiler|
+|XLA|Accelerated Linear Algebra|
 
 ## Change History
 

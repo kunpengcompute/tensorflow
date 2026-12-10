@@ -1,6 +1,6 @@
 # API参考
 
-本文档介绍TensorFlow FAGO静态图融合特性使用说明与使用示例，适用于需要使用TensorFlow FAGO的用户。
+本文档介绍TensorFlow ANNC静态图融合特性使用说明，TensorFlow KDNN算子优化特性使用说明与KEmbedding算子库EmbeddingTableLookup算子说明，适用于需要参考TensorFlow算子优化说明的用户。
 
 ## TensorFlow ANNC静态图融合特性使用说明
 
@@ -44,7 +44,7 @@ os.environ['ANNC_FUSED_FLASHATTN_FWD'] = '1'
 
 TensorFlow KDNN算子优化特性通过进程环境变量控制。
 
-- KDNN特性**默认关闭**，需手动设置环境变量开启。
+- KDNN特性**默认开启**，需手动设置环境变量关闭。
 - 稀疏矩阵乘稀疏转稠密开关是KDNN特性内的子开关，仅在KDNN特性开启时生效，此特性**默认开启**，即在满足稀疏度条件时自动转稠密计算。
 
 **使用示例**
@@ -53,8 +53,8 @@ TensorFlow KDNN算子优化特性通过进程环境变量控制。
 
 ```python
 import os
-# 开启KDNN特性
-os.environ['TF_ENABLE_KDNN_OPTS'] = '1'
+# 关闭KDNN特性
+os.environ['TF_ENABLE_KDNN_OPTS'] = '0'
 # 可选：关闭稀疏矩阵乘稀疏转稠密（默认为开启）
 os.environ['TF_ENABLE_KDNN_SPARSE_MATMUL_TO_DENSE'] = '0'
 ```
@@ -164,4 +164,4 @@ with tf.compat.v1.Session() as sess:
 
 | 文档版本 | 发布日期 | 修改说明 |
 | ---- | ---- | ---- |
-| 01 | 2026-12-30 | 第一次正式发布。<ul><li>新增TensorFlow KDNN算子优化特性使用说明内容。</li><li>新增KEmbedding自定义算子库，提供EmbeddingTableLookup算子说明内容。</li><li>新增TensorFlow ANNC静态图融合特性使用说明内容。</li></ul> |
+| 01 | 2026-12-30 | 第一次正式发布。 |

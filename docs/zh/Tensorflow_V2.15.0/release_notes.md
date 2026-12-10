@@ -17,10 +17,10 @@
 
 <a name="table59918346913"></a>
 
-| 操作系统 | CPU类型 | 编译器 |
+| OS | CPU Type | Compiler |
 | --- | --- | --- |
-| openEuler 24.03 LTS SP3 | 鲲鹏920 7282C处理器 | GCC 12.3.1 |
-| openEuler 24.03 LTS SP3 | 鲲鹏950 7592C处理器 | GCC 12.3.1 |
+| openEuler 22.03 LTS SP3 | New Kunpeng 920 processor model | GCC 12.3.1 |
+| openEuler 24.03 LTS SP3 | Kunpeng 950 processor | GCC 12.3.1 |
 
 ### 病毒扫描结果
 

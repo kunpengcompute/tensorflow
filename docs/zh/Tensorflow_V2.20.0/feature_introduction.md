@@ -1,6 +1,6 @@
 # 特性介绍
 
-本文档介绍TensorFlow FAGO静态图融合特性，说明特性的基本概念、软件架构、支持算子及输入输出约束，适用于基于TensorFlow进行高并发推理的性能优化场景。
+本文档介绍TensorFlow KDNN算子优化、EmbeddingTableLookup算子以及TensorFlow ANNC静态图融合特性，说明特性的基本概念、软件架构、应用场景，原理描述等，适用于需要了解TensorFlow性能优化的用户。
 
 ## TensorFlow KDNN算子优化
 

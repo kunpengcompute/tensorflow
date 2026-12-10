@@ -162,7 +162,7 @@
 
 #### 使用KDNN算子优化
 
-KDNN（Kunpeng Deep Neural Network Library，鲲鹏DNN库）是华为提供的基于鲲鹏平台进行优化的高性能AI算子库。其中MatMul、FusedMatMul、SparseMatMul算子已经适配TensorFlow。集成KDNN可以降低NN类算子的时延，增强模型推理性能。
+KDNN（Kunpeng Deep Neural Network Library，鲲鹏DNN库）是基于鲲鹏平台进行优化的高性能AI算子库。其中MatMul、FusedMatMul、SparseMatMul算子已经适配TensorFlow。集成KDNN可以降低NN类算子的时延，增强模型推理性能。
 
 1. 启动服务端。
 
@@ -185,7 +185,7 @@ KDNN（Kunpeng Deep Neural Network Library，鲲鹏DNN库）是华为提供的�
 
     性能测试启动后，服务端显示“KDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable \`TF\_ENABLE\_KDNN\_OPTS=0\`”字样，即表示使能成功。
 
-    KDNN默认使能，可以通过设置环境变量TF\_ENABLE\_KDNN\_OPTS=0关闭KDNN。
+    KDNN默认开启，可以通过设置环境变量TF\_ENABLE\_KDNN\_OPTS=0 关闭KDNN。
 
     其中SparseMatMul算子的转稠密路径默认开启，可以通过设置环境变量TF\_ENABLE\_KDNN\_SPARSE\_MATMUL\_TO\_DENSE=0单独关闭，具体说明参见《[API参考](./api_reference.md)》。
 
