@@ -220,4 +220,4 @@ KDNN（Kunpeng Deep Neural Network Library，鲲鹏DNN库）是华为提供的�
 
 | 文档版本 | 发布日期 | 修改说明 |
 | ---- | ---- | ---- |
-| 01 | 2026-12-30 | 第一次正式发布。<ul><li>新增基于TensorFlow Serving的推理服务使用指导，提供KDNN算子优化和ANNC静态图融合的使用样例。</li></ul> |
+| 01 | 2026-12-30 | 第一次正式发布。 |

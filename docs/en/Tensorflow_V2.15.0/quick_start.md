@@ -1,10 +1,10 @@
 # Quick Start
 
-<!-- md-trans-meta sourceCommit=775521134a4f1344331bdcb523288b12e9ac92ee translatedAt=2026-11-12T06:52:42.138Z pushedAt=2026-11-12T12:30:11.027Z -->
+<!-- md-trans-meta sourceCommit=a1c1738b9157c94409c29ce317e8cea56c5e80ae translatedAt=2026-11-26T06:48:54.835Z pushedAt=2026-11-26T08:29:14.144Z -->
 
 This document describes how to install Kunpeng TensorFlow and run the inference service. It is intended for users who need to install and run Kunpeng TensorFlow.
 
-## Installing the Kunpeng TensorFlow
+## Installing Kunpeng TensorFlow
 
 1. Obtain the Kunpeng TensorFlow patch repository.
 
@@ -66,7 +66,7 @@ Kunpeng TensorFlow can be integrated into an inference service as a TensorFlow d
 
 Before use, you need to compile TensorFlow Serving based on the complete TensorFlow source code generated from this repository. For the complete process, see [Installation Guide](./installation_guide.md#building-tensorflow-serving).
 
-#### Using KDNN Operator Optimization
+#### Using KDNN Kernel Optimizations
 
 KDNN (Kunpeng Deep Neural Network Library) is a high-performance AI operator library optimized for the Kunpeng platform. Operators such as MatMul, FusedMatMul, and SparseMatMul have been adapted to TensorFlow. Integrating KDNN can reduce the latency of NN operators and enhance model inference performance.
 
@@ -77,7 +77,7 @@ KDNN (Kunpeng Deep Neural Network Library) is a high-performance AI operator lib
     ```
 
     >![icon note](public_sys-resources/icon-note.gif) **NOTE:**
-    >`numactl -N 0` binds the program's memory allocation to NUMA node 0.
+    >`numactl -N 0` binds the program to NUMA node 0.
 
 2. Start the performance test on the client.
 
@@ -86,8 +86,8 @@ KDNN (Kunpeng Deep Neural Network Library) is a high-performance AI operator lib
     ```
 
     >![icon note](public_sys-resources/icon-note.gif) **NOTE:**
-    >`--cpuset-cpus`: limits the container's processes to execute on the specified CPU cores.
-    >`--cpuset-mems`: specifies the memory node bound to the container.
+    >`--cpuset-cpus`: Sets the CPU cores bound to the container.
+    >`--cpuset-mems`: Sets the NUMA memory node bound to the container.
 
     After the performance test starts, the server displays "KDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable \`TF\_ENABLE\_KDNN\_OPTS=0\`." In this case, the function is enabled successfully.
 
@@ -106,7 +106,7 @@ The Kunpeng TensorFlow ANNC (Accelerated Neural Network Compiler) static graph f
     ```
 
     >![icon note](public_sys-resources/icon-note.gif) **NOTE:**
-    >`numactl -N 0` binds the program's memory allocation to NUMA (Non-Uniform Memory Access) node 0.
+    >`numactl -N 0` binds the program to NUMA node 0.
 
 2. Start the performance test on the client.
 
@@ -115,8 +115,8 @@ The Kunpeng TensorFlow ANNC (Accelerated Neural Network Compiler) static graph f
     ```
 
     >![icon note](public_sys-resources/icon-note.gif) **NOTE:**
-    >`--cpuset-cpus`: limits the container's processes to execute on the specified CPU cores.
-    >`--cpuset-mems`: specifies the memory node bound to the container.
+    >`--cpuset-cpus`: Sets the CPU cores bound to the container.
+    >`--cpuset-mems`: Sets the NUMA memory node bound to the container.
 
 This section provides usage examples only. The ANNC static graph fusion feature requires specific subgraphs in the model. If the model does not contain such subgraphs, the ANNC static graph fusion feature will not take effect. You can run a benchmark test with the sample to verify whether the ANNC static graph fusion feature is successfully integrated.
 
@@ -125,7 +125,7 @@ This section provides usage examples only. The ANNC static graph fusion feature 
 >![icon note](public_sys-resources/icon-note.gif) **NOTE:**
 >This feature is provided only by a standalone frozen Legacy patch and is not part of the currently maintained default feature set.
 
-The Kunpeng TensorFlow ANNC graph compilation optimization feature provides TensorFlow graph fusion, XLA (eXternal Linear Algebra Compiler) graph fusion, operator optimization, and constant folding optimization. This section provides usage examples only. For details, see [API Reference](./api_reference.md).
+The Kunpeng TensorFlow ANNC graph compilation optimization feature provides TensorFlow graph fusion, XLA graph fusion, operator optimization, and constant folding optimization. This section provides usage examples only. For details, see [API Reference](./api_reference.md).
 
 1. Perform offline model graph optimization.
 
