@@ -1,0 +1,239 @@
+diff --git a/.bazelrc b/.bazelrc
+index 01b416c1dac861773e6e047011506dfd3a95bb85..059d3e51be95cd319f11289bc7c793bfd93e40d1 100644
+--- a/.bazelrc
++++ b/.bazelrc
+@@ -162,3 +162,21 @@ try-import %workspace%/.tf_configure.bazelrc
+ 
+ # Put user-specific options in .bazelrc.user
+ try-import %workspace%/.bazelrc.user
++
++# KDNN integration-layer instrumentation modes (gcov / asan) for
++# //tools/kdnn_matmul:kdnn_matmul_bench and friends. Instrument ONLY the TF
++# dispatch layer translation units (matmul_op.* plus batch_matmul_op.* — the
++# inline adapter headers under third_party/KDNN/kdnn_*.h compile into them);
++# the KDNN library sources and the rest of TF stay uninstrumented:
++# instrumentation comes ONLY from per_file_copt (a global --copt would
++# recompile all of TF instrumented). --linkopt links the gcov/asan runtime.
++# per_file_copt flags are appended after the global -O3, so -O1 wins for the
++# matched files.
++build:gcov --linkopt=--coverage
++build:gcov --per_file_copt=tensorflow/core/kernels/matmul_op.*@-O1
++build:gcov --per_file_copt=tensorflow/core/kernels/matmul_op.*@--coverage
++build:gcov --per_file_copt=tensorflow/core/kernels/batch_matmul_op.*@-O1
++build:gcov --per_file_copt=tensorflow/core/kernels/batch_matmul_op.*@--coverage
++build:asan --linkopt=-fsanitize=address
++build:asan --per_file_copt=tensorflow/core/kernels/matmul_op.*@-fsanitize=address
++build:asan --per_file_copt=tensorflow/core/kernels/batch_matmul_op.*@-fsanitize=address
+diff --git a/.gitignore b/.gitignore
+index 99ba9312a92d401d30f6760cf0139d9c7e0da806..ac42fd3d367fee34e432a15a8cde8083ad73c4aa 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -43,3 +43,7 @@ gradleBuild
+ Podfile.lock
+ Pods
+ xcuserdata
++
++# KDNN sources come from the KDNN repo; only the adapter layer is tracked here.
++/third_party/KDNN/include/
++/third_party/KDNN/src/
+diff --git a/tensorflow/BUILD b/tensorflow/BUILD
+index 6b86445f684e63370530f76fbc39deefc7ae3d7b..dda74b4b1b35e5c03c3d7d14f9c309eadd9cbca6 100644
+--- a/tensorflow/BUILD
++++ b/tensorflow/BUILD
+@@ -68,6 +68,15 @@ config_setting(
+     visibility = ["//visibility:public"],
+ )
+ 
++# Config setting for the optional, out-of-tree KDNN integration. It lives here
++# rather than in //third_party/KDNN so the common-only patch profile, which
++# does not ship that package, can still evaluate tensorflow/tensorflow.bzl.
++config_setting(
++    name = "enable_kdnn",
++    values = {"define": "enable_kdnn=true"},
++    visibility = ["//visibility:public"],
++)
++
+ # Config setting for determining if we are building for Android.
+ config_setting(
+     name = "android",
+diff --git a/tensorflow/python/lib/core/bfloat16.cc b/tensorflow/python/lib/core/bfloat16.cc
+index fde3a83770280038b777a141693d117dace4b41f..7ac59093e8f5bfdbfc91f81e8b807d3e914d999b 100644
+--- a/tensorflow/python/lib/core/bfloat16.cc
++++ b/tensorflow/python/lib/core/bfloat16.cc
+@@ -490,7 +490,7 @@ bool RegisterBfloat16Cast(int numpy_type, bool cast_is_safe) {
+ }
+ 
+ template <typename InType, typename OutType, typename Functor>
+-void BinaryUFunc(char** args, npy_intp* dimensions, npy_intp* steps,
++void BinaryUFunc(char** args, const npy_intp* dimensions, const npy_intp* steps,
+                  void* data) {
+   const char* i0 = args[0];
+   const char* i1 = args[1];
+@@ -506,7 +506,7 @@ void BinaryUFunc(char** args, npy_intp* dimensions, npy_intp* steps,
+ }
+ 
+ template <typename Functor>
+-void CompareUFunc(char** args, npy_intp* dimensions, npy_intp* steps,
++void CompareUFunc(char** args, const npy_intp* dimensions, const npy_intp* steps,
+                   void* data) {
+   BinaryUFunc<bfloat16, npy_bool, Functor>(args, dimensions, steps, data);
+ }
+diff --git a/tensorflow/tensorflow.bzl b/tensorflow/tensorflow.bzl
+index a3956322fedc25c211dd1c5d1b132c407bfd6d67..971a1f2fdfa61b994ce968ead72cd79acf548e81 100644
+--- a/tensorflow/tensorflow.bzl
++++ b/tensorflow/tensorflow.bzl
+@@ -118,6 +118,27 @@ def tf_portable_proto_library(name, proto_deps, **kwargs):
+ def clean_dep(dep):
+     return str(Label(dep))
+ 
++def if_enable_kdnn(if_true, if_false = []):
++    """Shorthand to select() when KDNN is enabled.
++
++    The config_setting lives in //tensorflow on purpose: the common-only patch
++    profile ships without the //third_party/KDNN package, while tf_copts() is
++    evaluated by every rule in the tree, so the switch must not live in an
++    optional package.
++
++    Args:
++      if_true: expression to evaluate when --define=enable_kdnn=true.
++      if_false: expression to evaluate otherwise.
++
++    Returns:
++      A select evaluating to either if_true or if_false as appropriate.
++    """
++    return select({
++        clean_dep("//tensorflow:enable_kdnn"): if_true,
++        "//conditions:default": if_false,
++    })
++
++
+ def if_android_x86(a):
+     return select({
+         clean_dep("//tensorflow:android_x86"): a,
+@@ -297,6 +318,7 @@ def tf_copts(
+         if_mkl_open_source_only(["-DINTEL_MKL_DNN_ONLY"]) +
+         if_mkl_v1_open_source_only(["-DENABLE_MKLDNN_V1"]) +
+         if_enable_mkl(["-DENABLE_MKL"]) +
++        if_enable_kdnn(["-DENABLE_KDNN", "-fexceptions"]) +
+         if_ngraph(["-DINTEL_NGRAPH=1"]) +
+         if_android_arm(["-mfpu=neon"]) +
+         if_linux_x86_64(["-msse3"]) +
+diff --git a/tensorflow/workspace.bzl b/tensorflow/workspace.bzl
+index 25484734fc55201b3e3f0c7df3da356dd7c211d9..3e90bd923c5eda821f9e69124b69f8b39a80129a 100755
+--- a/tensorflow/workspace.bzl
++++ b/tensorflow/workspace.bzl
+@@ -163,6 +163,21 @@ def tf_repositories(path_prefix = "", tf_repo_name = ""):
+             "https://storage.googleapis.com/mirror.tensorflow.org/github.com/abseil/abseil-cpp/archive/43ef2148c0936ebf7cb4be6b19927a9d9d145b8f.tar.gz",
+             "https://github.com/abseil/abseil-cpp/archive/43ef2148c0936ebf7cb4be6b19927a9d9d145b8f.tar.gz",
+         ],
++        # absl 43ef2148 uses std::numeric_limits without including <limits>.
++        # libstdc++ used to pull the header in transitively, the gcc 12 based
++        # toolchain does not ("'numeric_limits' is not a member of 'std'").
++        # Idempotent, and fails loudly if the anchor has moved: a silent no-op
++        # here only surfaces much later as a compile error.
++        patch_cmds = [
++            "f=absl/synchronization/internal/graphcycles.cc; " +
++            "grep -q '#include <limits>' \"$f\" && exit 0; " +
++            "grep -q '#include <algorithm>' \"$f\" || " +
++            "{ echo \"absl: no '#include <algorithm>' anchor in $f\" >&2; exit 1; }; " +
++            "sed -i.bak '/#include <algorithm>/a #include <limits>' \"$f\"; rc=$?; rm -f \"$f.bak\"; " +
++            "if [ $rc -ne 0 ]; then echo \"absl: sed failed on $f\" >&2; exit 1; fi; " +
++            "grep -q '#include <limits>' \"$f\" || " +
++            "{ echo \"absl: <limits> not inserted into $f\" >&2; exit 1; }",
++        ],
+     )
+ 
+     tf_http_archive(
+@@ -514,6 +529,22 @@ def tf_repositories(path_prefix = "", tf_repo_name = ""):
+         sha256 = "67a6c26db56f345f7cee846e681db2c23f919eba46dd639b09462d1b6203d28c",
+         strip_prefix = "grpc-4566c2a29ebec0835643b972eb99f4306c4234a3",
+         system_build_file = clean_dep("//third_party/systemlibs:grpc.BUILD"),
++        # Rename grpc's TU-local gettid() to gettid_sys() so it does not clash
++        # with glibc >= 2.30's own gettid() ("ambiguating new declaration of
++        # 'long int gettid()'"). Idempotent: the \b boundary plus the
++        # gettid_sys_sys collapse means a tarball that already carries
++        # gettid_sys is left untouched.
++        patch_cmds = [
++            "for f in src/core/lib/gpr/log_linux.cc " +
++            "src/core/lib/gpr/log_posix.cc " +
++            "src/core/lib/iomgr/ev_epollex_linux.cc; do " +
++            "if [ ! -f \"$f\" ]; then echo \"grpc: $f not found\" >&2; exit 1; fi; " +
++            "sed -i.bak 's/\\bgettid(/gettid_sys(/g; s/gettid_sys_sys(/gettid_sys(/g' \"$f\"; rc=$?; rm -f \"$f.bak\"; " +
++            "if [ $rc -ne 0 ]; then echo \"grpc: sed failed on $f\" >&2; exit 1; fi; " +
++            "if grep -q 'gettid(' \"$f\"; then " +
++            "echo \"grpc: gettid( still present in $f\" >&2; exit 1; fi; " +
++            "done",
++        ],
+         urls = [
+             "https://storage.googleapis.com/mirror.tensorflow.org/github.com/grpc/grpc/archive/4566c2a29ebec0835643b972eb99f4306c4234a3.tar.gz",
+             "https://github.com/grpc/grpc/archive/4566c2a29ebec0835643b972eb99f4306c4234a3.tar.gz",
+diff --git a/third_party/hwloc/workspace.bzl b/third_party/hwloc/workspace.bzl
+index dc8e1579e9cf4b8ea6a09d4c536ee72621b07407..e56381f0c79688fc8e4b8e8754e0a28efa0852a4 100644
+--- a/third_party/hwloc/workspace.bzl
++++ b/third_party/hwloc/workspace.bzl
+@@ -13,4 +13,14 @@ def repo():
+         strip_prefix = "hwloc-2.0.3",
+         build_file = "//third_party/hwloc:BUILD.bazel",
+         system_build_file = "//third_party/hwloc:BUILD.system",
++        # glibc >= 2.32 no longer ships <sys/sysctl.h>; on Linux the sysctl
++        # code paths in hwloc are dead (BSD-only), so drop the include.
++        patch_cmds = [
++            "f=hwloc/topology.c; " +
++            "if [ ! -f \"$f\" ]; then echo \"hwloc: $f not found\" >&2; exit 1; fi; " +
++            "sed -i.bak 's|#include <sys/sysctl.h>|/* sysctl is BSD-only; header removed from glibc */|' \"$f\"; rc=$?; rm -f \"$f.bak\"; " +
++            "if [ $rc -ne 0 ]; then echo \"hwloc: sed failed on $f\" >&2; exit 1; fi; " +
++            "if grep -q '#include <sys/sysctl.h>' \"$f\"; then " +
++            "echo \"hwloc: <sys/sysctl.h> include still present in $f\" >&2; exit 1; fi",
++        ],
+     )
+diff --git a/third_party/repo.bzl b/third_party/repo.bzl
+index 4fc91afb36cddaa2577bfb8367ec45e0d9e0e419..f1954dcf51fbdb7ed412755b45e527ef35f53d2d 100644
+--- a/third_party/repo.bzl
++++ b/third_party/repo.bzl
+@@ -57,6 +57,14 @@ def _execute_and_check_ret_code(repo_ctx, cmd_and_args):
+             result.stderr,
+         ))
+ 
++# Applies the patch_cmds attribute: each entry is a shell command run from the
++# repository root. Goes through the same two helpers as _apply_patch so Windows
++# hosts get a shell, each command is bounded by the same timeout, and both
++# stdout and stderr are reported when it fails.
++def _apply_patch_cmds(ctx):
++    for patch_cmd in ctx.attr.patch_cmds:
++        _execute_and_check_ret_code(ctx, _wrap_bash_cmd(ctx, ["bash", "-c", patch_cmd]))
++
+ def _repos_are_siblings():
+     return Label("@foo//bar").workspace_root.startswith("../")
+ 
+@@ -102,6 +110,7 @@ def _tf_http_archive(ctx):
+             _apply_delete(ctx, ctx.attr.delete)
+         if ctx.attr.patch_file != None:
+             _apply_patch(ctx, ctx.attr.patch_file)
++        _apply_patch_cmds(ctx)
+ 
+     if use_syslib and ctx.attr.system_build_file != None:
+         # Use BUILD.bazel to avoid conflict with third party projects with
+@@ -130,6 +139,7 @@ tf_http_archive = repository_rule(
+         "type": attr.string(),
+         "delete": attr.string_list(),
+         "patch_file": attr.label(),
++        "patch_cmds": attr.string_list(),
+         "build_file": attr.label(),
+         "system_build_file": attr.label(),
+         "system_link_files": attr.string_dict(),
+@@ -181,6 +191,7 @@ def _third_party_http_archive(ctx):
+             _apply_delete(ctx, ctx.attr.delete)
+         if ctx.attr.patch_file != None:
+             _apply_patch(ctx, ctx.attr.patch_file)
++        _apply_patch_cmds(ctx)
+         ctx.symlink(Label(ctx.attr.build_file), buildfile_path)
+ 
+     link_dict = {}
+@@ -209,6 +220,7 @@ third_party_http_archive = repository_rule(
+         "strip_prefix": attr.string(),
+         "type": attr.string(),
+         "delete": attr.string_list(),
++        "patch_cmds": attr.string_list(),
+         "build_file": attr.string(mandatory = True),
+         "system_build_file": attr.string(mandatory = False),
+         "patch_file": attr.label(),

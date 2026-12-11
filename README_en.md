@@ -6,6 +6,7 @@ English|[简体中文](./README.md)
 
 ## Latest Updates
 
+- \[2026-12-30\]: Added KDNN operator optimization to TensorFlow V1.15.0, providing blocked weight layout for matrix multiplication and a cost-model thread partition, together with ANNC fused operator optimization support.
 - \[2026-09-30\]: Introduced the FlashAttentionGraphOptimization (FAGO) static graph fusion feature in TensorFlow V2.20.0, supporting the FlashAttentionForward operator. Added the KEmbedding custom operator library with EmbeddingTableLookup and added KDNN SparseMatmul multithreading optimization in TensorFlow V2.15.0; restructured patch releases into maintained common, KDNN, ANNC static graph fusion, and KEmbedding groups; and froze runtime, the old fused embedding implementation, and old XLA execution features into a standalone Legacy patch.
 
 - \[2026-06-30\]: Added the TensorFlow ANNC static graph fusion feature in TensorFlow V2.15.0, adapted to the Kunpeng 950 processor and supporting operators such as KPFusedGather and KPFusedSparseReshape. Added constant folding optimization to TensorFlow ANNC for graph compilation, adapted to the Kunpeng 950 processor.
@@ -29,6 +30,12 @@ Historical runtime scheduling, the old fused embedding implementation, and old X
 ```bash
 tensorflow
 └── patches
+    └── Tensorflow_V1.15.0                              # TensorFlow 1.15.0 patch directory
+        ├── feature                                     # Shared build integration (common) and KDNN operator optimization
+        ├── manifest.json                               # Patch groups and profiles
+        ├── prepare_source.py                           # Complete source tree builder
+        ├── patch_manager.py                            # Patch maintenance and verification tool
+        └── SHA256SUMS                                  # Checksums of released files
     └── Tensorflow_V2.15.0                              # TensorFlow 2.15.0 patch directory
         ├── feature                                     # Common build integration (common), KDNN kernel optimizations, ANNC static graph fusion, and KEmbedding custom operator
         ├── frozen_feature                              # Standalone Legacy patch
@@ -47,6 +54,13 @@ tensorflow
 ├── README_en.md                                        # Project introduction in English
 └── docs                                                # Documentation
     └── zh                                              # Chinese documentation directory
+        └── Tensorflow_V1.15.0                          # TensorFlow 1.15.0 directory
+            ├── figures                                 # Images
+            ├── api_reference.md                        # API reference
+            ├── quick_start.md                          # Quick start
+            ├── release_notes.md                        # Release notes
+            ├── installation_guide.md                   # Installation guide
+            └── feature_introduction.md                 # Feature introduction
         └── Tensorflow_V2.15.0                          # TensorFlow 2.15.0 directory
             ├── figures                                 # Image resource directory
             ├── api_reference.md                        # API Reference
@@ -62,6 +76,13 @@ tensorflow
             ├── installation_guide.md                   # Installation Guide
             └── feature_introduction.md                 # Feature Introduction
     └── en                                              # English documentation directory
+        └── Tensorflow_V1.15.0                          # TensorFlow 1.15.0 directory
+            ├── figures                                 # Images
+            ├── api_reference.md                        # API reference
+            ├── quick_start.md                          # Quick start
+            ├── release_notes.md                        # Release notes
+            ├── installation_guide.md                   # Installation guide
+            └── feature_introduction.md                 # Feature introduction
         └── Tensorflow_V2.15.0                          # Tensorflow 2.15.0 directory
             ├── figures                                 # Image resource directory
             ├── api_reference.md                        # API Reference
@@ -77,6 +98,28 @@ tensorflow
             ├── installation_guide.md                   # Installation Guide
             └── feature_introduction.md                 # Feature Introduction
 ```
+
+## Tensorflow V1.15.0
+
+### Tensorflow V1.15.0 Feature Description
+
+| Feature | Status | Description |
+| --- | --- | --- |
+| KDNN operator optimization | Evolving | Dispatches matrix multiplication and batch matrix multiplication to the KDNN library, with the framework thread pool passed through; the thread split is decided by a cost model that follows the work each thread carries. Constant weights on the KDNN matrix multiplication path are packed once and reused, removing repeated weight preparation. |
+| ANNC fused operator optimization | Evolving | Provided as a separate plugin that replaces matrix multiplication subgraphs with a single fused node. |
+
+For detailed information about the features of Kunpeng TensorFlow V1.15.0, see [Feature Introduction](./docs/en/Tensorflow_V1.15.0/feature_introduction.md).
+
+### TensorFlow V1.15.0 Patch Release
+
+All patches use the pinned official TensorFlow `v1.15.0` commit `590d6eef7e91a6a7392c8ffffb7b58f2e0c8bc6b`.
+
+| Configuration | Patches | Use case |
+| --- | --- | --- |
+| common-only | common | Build and compatibility changes only, no acceleration feature. |
+| kdnn-core | common + KDNN | Enables KDNN operator optimization; recommended base configuration. |
+
+The listed configurations need the headers and static library from the KDNN 3.3.0 package. See [README_en](./patches/Tensorflow_V1.15.0/README_en.md) in the `patches` directory to build the source.
 
 ## Tensorflow V2.15.0
 
