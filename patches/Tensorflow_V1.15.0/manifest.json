@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "tensorflow_version": "1.15.0",
+  "base_repository": "https://github.com/tensorflow/tensorflow.git",
+  "base_tag": "v1.15.0",
+  "base_ref": "590d6eef7e91a6a7392c8ffffb7b58f2e0c8bc6b",
+  "groups": [
+    {
+      "name": "common",
+      "output": "0001-tensorflow_1.15.0-common.patch",
+      "description": "Shared build integration and toolchain adaptation (bazel config, BUILD deps, patched repo rules, glibc/gcc12 fixes).",
+      "patterns": [
+        ".bazelrc",
+        ".gitignore",
+        "tensorflow/tensorflow.bzl",
+        "tensorflow/workspace.bzl",
+        "third_party/repo.bzl",
+        "third_party/hwloc/workspace.bzl",
+        "tensorflow/python/lib/core/bfloat16.cc",
+        "tensorflow/BUILD"
+      ]
+    },
+    {
+      "name": "kdnn",
+      "output": "0002-tensorflow_1.15.0-kdnn.patch",
+      "description": "KDNN integration: adapter layer, MatMul/BatchMatMul dispatch, weight prepacking (blocked layout), GEMM cost model, tests and benchmarks.",
+      "patterns": [
+        "tensorflow/cc/saved_model/BUILD",
+        "tensorflow/cc/saved_model/build_standalone_infer_test.sh",
+        "tensorflow/cc/saved_model/export_constw_model.py",
+        "tensorflow/cc/saved_model/kdnn_func_test.cc",
+        "tensorflow/cc/saved_model/run_kdnn_correctness.sh",
+        "tensorflow/core/BUILD",
+        "tensorflow/core/common_runtime/graph_optimizer.cc",
+        "tensorflow/core/common_runtime/kdnn_prepack_pass.cc",
+        "tensorflow/core/common_runtime/kdnn_prepack_pass.h",
+        "tensorflow/core/kernels/BUILD",
+        "tensorflow/core/kernels/batch_matmul_op_impl.h",
+        "tensorflow/core/kernels/kdnn_batch_matmul_prepack_test.cc",
+        "tensorflow/core/kernels/matmul_op.cc",
+        "tensorflow/core/kernels/matmul_op_fused.cc",
+        "tensorflow/core/util/port.cc",
+        "tensorflow/core/util/port.h",
+        "third_party/KDNN/BUILD",
+        "third_party/KDNN/build_defs.bzl",
+        "third_party/KDNN/kdnn_adapter.h",
+        "third_party/KDNN/kdnn_layout_adapter.h",
+        "third_party/KDNN/kdnn_prepack_build.h",
+        "third_party/KDNN/kdnn_prepack_config.h",
+        "third_party/KDNN/kdnn_prepack_contract.h",
+        "third_party/KDNN/kdnn_tensor_descriptor.h",
+        "third_party/KDNN/kdnn_threadpool.h",
+        "third_party/KDNN/kdnn_types_adapter.h",
+        "third_party/KDNN/kdnn_weights_cache.h",
+        "tools/kdnn_matmul/BUILD",
+        "tools/kdnn_matmul/README.md",
+        "tools/kdnn_matmul/cases.example.txt",
+        "tools/kdnn_matmul/llt/01_2d_transpose.cases",
+        "tools/kdnn_matmul/llt/02_batch_broadcast.cases",
+        "tools/kdnn_matmul/llt/03_tails_prepack.cases",
+        "tools/kdnn_matmul/llt/04_empty.cases",
+        "tools/kdnn_matmul/llt/05_fusion.cases",
+        "tools/kdnn_matmul/llt/06_values_precision.cases",
+        "tools/kdnn_matmul/llt/07_const_rhs.cases",
+        "tools/kdnn_matmul/llt/08_const_batch.cases",
+        "tools/kdnn_matmul/llt/README.md",
+        "tools/kdnn_matmul/llt/run_fuzz.py",
+        "tools/kdnn_matmul/llt/run_llt.py",
+        "tools/kdnn_matmul/matmul_bench.cc",
+        "tensorflow/core/common_runtime/kdnn_prepack_pass_test.cc"
+      ]
+    }
+  ],
+  "profiles": [
+    {
+      "name": "common-only",
+      "groups": [
+        "common"
+      ]
+    },
+    {
+      "name": "kdnn-core",
+      "groups": [
+        "common",
+        "kdnn"
+      ],
+      "full_source": true
+    }
+  ],
+  "tooling_patterns": [
+    "patches/**",
+    "ci_build.sh"
+  ],
+  "generated_files": []
+}
