@@ -943,6 +943,90 @@ TEST_F(GraphOptTest, KPFusedSparseDynamicStitchDanglingInputNoCrash) {
   EXPECT_EQ(CountOp(graph, "KPFusedSparseDynamicStitch"), 0);
 }
 
+// A zero-input ParallelDynamicStitch: "0 % 2 == 0" used to pass the entry
+// gate, and the follow-up node->input(0) then indexed an empty protobuf
+// repeated field. Both Stitch rewriters are covered: the direct one matches the
+// stitch node itself, the Reduce one reaches it through SparseSegmentSum:0.
+// Static shape inference is skipped on purpose (the graph is malformed).
+TEST_F(GraphOptTest, KPFusedSparseDynamicStitchZeroInputNoCrash) {
+  Scope s = Scope::NewRootScope();
+  Output p0 =
+      Placeholder(s.WithOpName("p0"), DT_INT32, Placeholder::Shape({1}));
+  Output p1 =
+      Placeholder(s.WithOpName("p1"), DT_INT32, Placeholder::Shape({1}));
+  Output v0 =
+      Placeholder(s.WithOpName("v0"), DT_FLOAT, Placeholder::Shape({1}));
+  Output v1 =
+      Placeholder(s.WithOpName("v1"), DT_FLOAT, Placeholder::Shape({1}));
+  Output stitch = ParallelDynamicStitch(s.WithOpName("stitch"), {p0, p1},
+                                        {v0, v1})
+                      .merged;
+  Output indices =
+      Placeholder(s.WithOpName("indices"), DT_INT32, Placeholder::Shape({1}));
+  Output segment_ids = Placeholder(s.WithOpName("segment_ids"), DT_INT32,
+                                   Placeholder::Shape({1}));
+  Output reduced =
+      SparseSegmentSum(s.WithOpName("reduced"), stitch, indices, segment_ids);
+
+  GraphDef graph;
+  TF_ASSERT_OK(s.ToGraphDef(&graph));
+  for (int i = 0; i < graph.node_size(); ++i) {
+    if (graph.node(i).name() == "stitch") {
+      graph.mutable_node(i)->clear_input();
+    }
+  }
+
+  GrapplerItem item;
+  item.graph = graph;
+  GraphProperties props(item);
+  const int node_count_before = graph.node_size();
+
+  setenv("ANNC_FUSED_SPS_STITCH", "1", 1);
+  annc::run_graph_optimization(&graph, props);  // must not crash
+  EXPECT_EQ(graph.node_size(), node_count_before);
+  EXPECT_EQ(CountOp(graph, "KPFusedSparseDynamicStitch"), 0);
+
+  unsetenv("ANNC_FUSED_SPS_STITCH");
+  setenv("ANNC_FUSED_SPS_STITCH_REDUCE", "1", 1);
+  annc::run_graph_optimization(&graph, props);  // must not crash
+  EXPECT_EQ(graph.node_size(), node_count_before);
+  EXPECT_EQ(CountOp(graph, "KPFusedSparseDynamicStitch"), 0);
+}
+
+// A Reshape without inputs: IsReshape() only checks the op type, so the
+// EmbeddingPadding rewriter used to dereference node->input(0) unconditionally
+// once the node had a ConcatV2 user.
+TEST_F(GraphOptTest, KPFusedEmbeddingPaddingZeroInputNoCrash) {
+  setenv("ANNC_FUSED_EMD_PADDING", "1", 1);
+
+  Scope s = Scope::NewRootScope();
+  Output data = Placeholder(s.WithOpName("data"), DT_FLOAT,
+                            Placeholder::Shape({150, 10}));
+  Output reshape_sizes =
+      Placeholder(s.WithOpName("reshape_sizes"), DT_INT32,
+                  Placeholder::Shape({2}));
+  Output reshape = Reshape(s.WithOpName("reshape"), data, reshape_sizes);
+  Output axis1 = Const(s.WithOpName("axis1"), 1);
+  Output concat2 = Concat(s.WithOpName("concat2"), {reshape, reshape}, axis1);
+
+  GraphDef graph;
+  TF_ASSERT_OK(s.ToGraphDef(&graph));
+  for (int i = 0; i < graph.node_size(); ++i) {
+    if (graph.node(i).name() == "reshape") {
+      graph.mutable_node(i)->clear_input();
+    }
+  }
+
+  GrapplerItem item;
+  item.graph = graph;
+  GraphProperties props(item);
+  const int node_count_before = graph.node_size();
+  annc::run_graph_optimization(&graph, props);  // must not crash
+
+  EXPECT_EQ(graph.node_size(), node_count_before);
+  EXPECT_EQ(CountOp(graph, "KPFusedEmbeddingPadding"), 0);
+}
+
 // ANNCAnyFusionEnabled must reflect the ANNC_FUSED_* environment: false when
 // every variable is unset or holds something other than "1", true as soon as
 // one variable is exactly "1" (covers IsEnvEnabled and the env-name loop).

@@ -175,9 +175,11 @@ class KPFusedSparseDynamicStitchRewriter : public PatternRewriter {
     graph_ = graph;
     indexes_ = &node_indexes;
     CHECK_NODE_OK(node->op() == "ParallelDynamicStitch" &&
-                  node->input_size() % 2 == 0)
+                  node->input_size() % 2 == 0 &&
+                  node->input_size() > 0)
     int num_inputs = node->input_size();
     int num_partitions = num_inputs / 2;
+    CHECK_NODE_OK(num_partitions > 0)
     // left branch
     const NodeDef* partition = get_node(node->input(0));
     CHECK_NODE_OK(partition != nullptr &&
@@ -308,7 +310,8 @@ class KPFusedSparseDynamicStitchReduceRewriter : public PatternRewriter {
     const NodeDef* stitch =
         has_reshape ? get_node(gathered->input(0)) : gathered;
     CHECK_NODE_OK(stitch != nullptr && stitch->op() == "ParallelDynamicStitch" &&
-                  stitch->input_size() % 2 == 0)
+                  stitch->input_size() % 2 == 0 &&
+                  stitch->input_size() > 0)
     const int stitch_inputs = stitch->input_size();
     const int partitions = stitch_inputs / 2;
     VLOG(1) << "KPFusedSparseDynamicStitch check value: partitions="
@@ -676,7 +679,7 @@ class KPFusedEmbeddingPaddingRewriter : public PatternRewriter {
       std::unordered_map<std::string, int>& node_indexes) override {
     graph_ = graph;
     indexes_ = &node_indexes;
-    CHECK_NODE_OK(IsReshape(*node))
+    CHECK_NODE_OK(IsReshape(*node) && node->input_size() == 2)
     const NodeDef* user = get_user(node, 0, "ConcatV2");
     CHECK_NODE_OK(user != nullptr)
     const NodeDef* concat = get_node(node->input(0));
