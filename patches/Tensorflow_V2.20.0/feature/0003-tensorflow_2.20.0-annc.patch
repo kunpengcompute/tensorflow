@@ -3812,10 +3812,10 @@ index 427b3c3e51d5f3c4ae657169444acf964fd69958..d5278d5635f777d919920cee40531cf6
    return absl::OkStatus();
 diff --git a/tensorflow/core/kernels/embedding_fused_action_id_gather.cc b/tensorflow/core/kernels/embedding_fused_action_id_gather.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..7ce4abbe5e28c76aa2b4ad3452119145c0da808c
+index 0000000000000000000000000000000000000000..fd0748e6508ad48e8815df3610bcc9265180db22
 --- /dev/null
 +++ b/tensorflow/core/kernels/embedding_fused_action_id_gather.cc
-@@ -0,0 +1,277 @@
+@@ -0,0 +1,278 @@
 +/* Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 +
 +Licensed under the Apache License, Version 2.0 (the "License");
@@ -4094,6 +4094,7 @@ index 0000000000000000000000000000000000000000..7ce4abbe5e28c76aa2b4ad3452119145
 +REGISTER_CPU_KERNEL(int32, int64)
 +
 +}
+\ No newline at end of file
 diff --git a/tensorflow/core/kernels/embedding_fused_action_id_gather_test.cc b/tensorflow/core/kernels/embedding_fused_action_id_gather_test.cc
 new file mode 100644
 index 0000000000000000000000000000000000000000..74d092d4a96457d761844a475606bd02682551ab

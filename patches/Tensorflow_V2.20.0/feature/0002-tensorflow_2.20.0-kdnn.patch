@@ -2,7 +2,7 @@ diff --git a/tensorflow/core/kernels/BUILD b/tensorflow/core/kernels/BUILD
 index d78d3e17679cb3bd0446ff39663745237ac75c2b..8b79e0dad6cc903ad98aaa6c887c0232a58d7d5e 100644
 --- a/tensorflow/core/kernels/BUILD
 +++ b/tensorflow/core/kernels/BUILD
-@@ -45,6 +45,16 @@
+@@ -45,6 +45,16 @@ load(
      "tf_cuda_tests_tags",
  )
  load("//tensorflow/core/platform:rules_cc.bzl", "cc_library")
@@ -19,10 +19,11 @@ index d78d3e17679cb3bd0446ff39663745237ac75c2b..8b79e0dad6cc903ad98aaa6c887c0232
  
  # Description:
  # Op kernel implementations for TensorFlow.
-@@ -124,6 +134,23 @@
+@@ -123,6 +133,23 @@ cc_library(
+     ],
  )
  
- tf_kernel_library(
++tf_kernel_library(
 +    name = "flash_attn_op",
 +    srcs = ["flash_attn_op.cc"],
 +    hdrs = ["flash_attn_op.h"],
@@ -39,11 +40,10 @@ index d78d3e17679cb3bd0446ff39663745237ac75c2b..8b79e0dad6cc903ad98aaa6c887c0232
 +    visibility = ["//visibility:public"],
 +)
 +
-+tf_kernel_library(
+ tf_kernel_library(
      name = "strided_slice_op",
      srcs = [
-         "strided_slice_op.cc",
-@@ -898,7 +925,7 @@
+@@ -898,7 +925,7 @@ ARRAY_DEPS = [
      "//tensorflow/core/profiler/lib:scoped_memory_debug_annotation",
      "//tensorflow/core/util:bad_indices_policy",
      "@eigen_archive//:eigen3",
@@ -52,7 +52,7 @@ index d78d3e17679cb3bd0446ff39663745237ac75c2b..8b79e0dad6cc903ad98aaa6c887c0232
  
  tf_kernel_library(
      name = "immutable_constant_op",
-@@ -3609,7 +3636,7 @@
+@@ -3609,7 +3636,7 @@ tf_kernel_library(
          "//tensorflow/core/protobuf:autotuning_proto_cc",
          "//tensorflow/core/util/autotune_maps:conv_parameters",
          "//tensorflow/core/util/proto:proto_utils",
@@ -61,7 +61,7 @@ index d78d3e17679cb3bd0446ff39663745237ac75c2b..8b79e0dad6cc903ad98aaa6c887c0232
  )
  
  cc_library(
-@@ -3694,7 +3721,7 @@
+@@ -3694,7 +3721,7 @@ tf_kernel_library(
      deps = MATH_DEPS + [
          "//tensorflow/core/kernels/mlir_generated:cwise_op",
          "@com_google_absl//absl/base:prefetch",
@@ -70,10 +70,11 @@ index d78d3e17679cb3bd0446ff39663745237ac75c2b..8b79e0dad6cc903ad98aaa6c887c0232
  )
  
  tf_kernel_library(
-@@ -3732,6 +3759,151 @@
+@@ -3731,6 +3758,151 @@ tf_kernel_library(
+     ]) + ["@ducc//:fft_wrapper"],
  )
  
- tf_kernel_library(
++tf_kernel_library(
 +    name = "embedding_fused_action_id_gather_op",
 +    srcs = ["embedding_fused_action_id_gather.cc"],
 +    deps = MATH_DEPS,
@@ -218,11 +219,10 @@ index d78d3e17679cb3bd0446ff39663745237ac75c2b..8b79e0dad6cc903ad98aaa6c887c0232
 +    ],
 +)
 +
-+tf_kernel_library(
+ tf_kernel_library(
      name = "reduction_ops",
      features = if_cuda(["-layering_check"]),
-     gpu_srcs = ["reduction_gpu_kernels.cu.h"],
-@@ -3914,6 +4086,7 @@
+@@ -3914,6 +4086,7 @@ tf_cuda_cc_test(
      srcs = ["matmul_op_test.cc"],
      deps = [
          ":matmul_op",
@@ -230,7 +230,7 @@ index d78d3e17679cb3bd0446ff39663745237ac75c2b..8b79e0dad6cc903ad98aaa6c887c0232
          ":ops_testutil",
          ":ops_util",
          ":quantized_ops",
-@@ -3935,6 +4108,31 @@
+@@ -3935,6 +4108,31 @@ tf_cuda_cc_test(
      ],
  )
  
@@ -262,7 +262,7 @@ index d78d3e17679cb3bd0446ff39663745237ac75c2b..8b79e0dad6cc903ad98aaa6c887c0232
  tf_cuda_cc_test(
      name = "scan_ops_test",
      size = "small",
-@@ -4378,6 +4576,24 @@
+@@ -4378,6 +4576,24 @@ tf_kernel_library(
      ]) + [
          ":gpu_prim_hdrs",
          ":loose_headers",
@@ -287,7 +287,7 @@ index d78d3e17679cb3bd0446ff39663745237ac75c2b..8b79e0dad6cc903ad98aaa6c887c0232
      ],
  )
  
-@@ -5237,7 +5453,7 @@
+@@ -5237,7 +5453,7 @@ tf_kernel_library(
          "//tensorflow/core/framework:bounds_check",
          "//tensorflow/core/util:determinism_for_kernels",
          "@eigen_archive//:eigen3",
@@ -584,7 +584,7 @@ diff --git a/tensorflow/core/kernels/matmul_op_impl.h b/tensorflow/core/kernels/
 index 50517dc9a2c6e5b6f174c5d92efa4742a719d0ba..c89c74703ef72fae7d982aea401ab9e61a1d3f5f 100644
 --- a/tensorflow/core/kernels/matmul_op_impl.h
 +++ b/tensorflow/core/kernels/matmul_op_impl.h
-@@ -45,6 +45,7 @@
+@@ -45,6 +45,7 @@ limitations under the License.
  #include "tensorflow/core/util/matmul_autotune.h"
  #include "tensorflow/core/util/matmul_bcast.h"
  #include "tensorflow/core/util/work_sharder.h"
@@ -592,7 +592,7 @@ index 50517dc9a2c6e5b6f174c5d92efa4742a719d0ba..c89c74703ef72fae7d982aea401ab9e6
  
  #if defined(TENSORFLOW_USE_CUSTOM_CONTRACTION_KERNEL)
  #include "xla/tsl/framework/contraction/eigen_contraction_kernel.h"
-@@ -68,6 +69,10 @@
+@@ -68,6 +69,10 @@ limitations under the License.
  #endif
  #endif
  
@@ -603,7 +603,7 @@ index 50517dc9a2c6e5b6f174c5d92efa4742a719d0ba..c89c74703ef72fae7d982aea401ab9e6
  namespace tensorflow {
  
  typedef Eigen::ThreadPoolDevice CPUDevice;
-@@ -965,6 +970,33 @@
+@@ -965,6 +970,33 @@ class BaseBatchMatMulOp : public OpKernel {
        f(ctx->eigen_device<Device>(), out->flat<Tout>());
        return;
      }
@@ -3789,6 +3789,7 @@ index 0000000000000000000000000000000000000000..a3b52f5a47d0ba48384aade7787ff447
 +
 +}// namespace tensorflow
 +#endif
+\ No newline at end of file
 diff --git a/third_party/KDNN/kdnn_layout_adapter.h b/third_party/KDNN/kdnn_layout_adapter.h
 new file mode 100644
 index 0000000000000000000000000000000000000000..8ec1547615ae5691cc29997df9a922d8cc2a2dc5
