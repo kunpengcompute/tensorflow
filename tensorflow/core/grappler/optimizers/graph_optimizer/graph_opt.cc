@@ -705,7 +705,7 @@ class KPFusedEmbeddingPaddingRewriter : public PatternRewriter {
                   IsStridedSlice(*strided_slice) &&
                   strided_slice->input_size() == 4)
     const NodeDef* cast = get_node(strided_slice->input(0));
-    CHECK_NODE_OK(cast != nullptr && IsCast(*cast))
+    CHECK_NODE_OK(cast != nullptr && IsCast(*cast) && cast->input_size() == 1)
 
     CHECK_NODE_OK(check_input_dims(props, cast, 0, 1))
     CHECK_NODE_OK(check_input_dims(props, concat, 0, 2))
@@ -783,7 +783,7 @@ class KPFusedEmbeddingPaddingFastRewriter : public PatternRewriter {
                   IsStridedSlice(*strided_slice) &&
                   strided_slice->input_size() == 4)
     const NodeDef* cast = get_node(strided_slice->input(0));
-    CHECK_NODE_OK(cast != nullptr && IsCast(*cast))
+    CHECK_NODE_OK(cast != nullptr && IsCast(*cast) && cast->input_size() == 1)
 
     CHECK_NODE_OK(check_input_dims(props, cast, 0, 1))
     CHECK_NODE_OK(check_input_dims(props, concat, 0, 2))
@@ -864,7 +864,8 @@ class KPFusedSparseSelectRewriter : public PatternRewriter {
     CHECK_NODE_OK(equal_1 != nullptr && IsEqual(*equal_1) &&
                   equal_1->input_size() == 2)
     NodeDef* reshape_1 = get_operand(equal_1, "Reshape");
-    CHECK_NODE_OK(reshape_1 != nullptr && IsReshape(*reshape_1))
+    CHECK_NODE_OK(reshape_1 != nullptr && IsReshape(*reshape_1) &&
+                  reshape_1->input_size() == 2)
     CHECK_NODE_OK(
         check_const_value<int>(get_mutable_node(reshape_1->input(1)), {-1, 1}))
 
@@ -881,7 +882,8 @@ class KPFusedSparseSelectRewriter : public PatternRewriter {
     CHECK_NODE_OK(
         check_const_value<float>(get_mutable_node(fill_1->input(1)), {1.0f}))
     const NodeDef* reshape_2 = get_operand(equal_2, "Reshape");
-    CHECK_NODE_OK(reshape_2 != nullptr && IsReshape(*reshape_2))
+    CHECK_NODE_OK(reshape_2 != nullptr && IsReshape(*reshape_2) &&
+                  reshape_2->input_size() == 2)
     CHECK_NODE_OK(
         check_const_value<int>(get_mutable_node(reshape_2->input(1)), {-1, 1}))
 
