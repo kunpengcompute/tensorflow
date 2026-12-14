@@ -873,10 +873,10 @@ index 0000000000000000000000000000000000000000..f7d849b100279c82fecad1fbb288d848
 +#endif  // FAGO_TF_FLASH_ATTN_GRAPH_OPT_H_
 diff --git a/tensorflow/core/grappler/optimizers/graph_optimizer/graph_opt.cc b/tensorflow/core/grappler/optimizers/graph_optimizer/graph_opt.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..cf70608649a26346ac52e32145d80de345806433
+index 0000000000000000000000000000000000000000..db56814c2152d0eba1969228596e51667a9b8a62
 --- /dev/null
 +++ b/tensorflow/core/grappler/optimizers/graph_optimizer/graph_opt.cc
-@@ -0,0 +1,1283 @@
+@@ -0,0 +1,1286 @@
 +/* Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 +
 +Licensed under the Apache License, Version 2.0 (the "License");
@@ -1054,9 +1054,11 @@ index 0000000000000000000000000000000000000000..cf70608649a26346ac52e32145d80de3
 +    graph_ = graph;
 +    indexes_ = &node_indexes;
 +    CHECK_NODE_OK(node->op() == "ParallelDynamicStitch" &&
-+                  node->input_size() % 2 == 0)
++                  node->input_size() % 2 == 0 &&
++                  node->input_size() > 0)
 +    int num_inputs = node->input_size();
 +    int num_partitions = num_inputs / 2;
++    CHECK_NODE_OK(num_partitions > 0)
 +    // left branch
 +    const NodeDef* partition = get_node(node->input(0));
 +    CHECK_NODE_OK(partition != nullptr &&
@@ -1187,7 +1189,8 @@ index 0000000000000000000000000000000000000000..cf70608649a26346ac52e32145d80de3
 +    const NodeDef* stitch =
 +        has_reshape ? get_node(gathered->input(0)) : gathered;
 +    CHECK_NODE_OK(stitch != nullptr && stitch->op() == "ParallelDynamicStitch" &&
-+                  stitch->input_size() % 2 == 0)
++                  stitch->input_size() % 2 == 0 &&
++                  stitch->input_size() > 0)
 +    const int stitch_inputs = stitch->input_size();
 +    const int partitions = stitch_inputs / 2;
 +    VLOG(1) << "KPFusedSparseDynamicStitch check value: partitions="
@@ -1555,7 +1558,7 @@ index 0000000000000000000000000000000000000000..cf70608649a26346ac52e32145d80de3
 +      std::unordered_map<std::string, int>& node_indexes) override {
 +    graph_ = graph;
 +    indexes_ = &node_indexes;
-+    CHECK_NODE_OK(IsReshape(*node))
++    CHECK_NODE_OK(IsReshape(*node) && node->input_size() == 2)
 +    const NodeDef* user = get_user(node, 0, "ConcatV2");
 +    CHECK_NODE_OK(user != nullptr)
 +    const NodeDef* concat = get_node(node->input(0));
@@ -2416,10 +2419,10 @@ index 0000000000000000000000000000000000000000..c7f646e73c6990a48125d433599133af
 +#endif  // ANNC_TF_GRAPH_OPT_H_
 diff --git a/tensorflow/core/grappler/optimizers/graph_optimizer/graph_opt_test.cc b/tensorflow/core/grappler/optimizers/graph_optimizer/graph_opt_test.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..c4885041e76946b32b12690044375b2bc87ea604
+index 0000000000000000000000000000000000000000..a97fe9b15bec6a05cd3b5bd5cc12f5148ae24069
 --- /dev/null
 +++ b/tensorflow/core/grappler/optimizers/graph_optimizer/graph_opt_test.cc
-@@ -0,0 +1,1222 @@
+@@ -0,0 +1,1306 @@
 +/* Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 +
 +Licensed under the Apache License, Version 2.0 (the "License");
@@ -3363,6 +3366,90 @@ index 0000000000000000000000000000000000000000..c4885041e76946b32b12690044375b2b
 +
 +  EXPECT_EQ(graph.node_size(), node_count_before);
 +  EXPECT_EQ(CountOp(graph, "KPFusedSparseDynamicStitch"), 0);
++}
++
++// A zero-input ParallelDynamicStitch: "0 % 2 == 0" used to pass the entry
++// gate, and the follow-up node->input(0) then indexed an empty protobuf
++// repeated field. Both Stitch rewriters are covered: the direct one matches the
++// stitch node itself, the Reduce one reaches it through SparseSegmentSum:0.
++// Static shape inference is skipped on purpose (the graph is malformed).
++TEST_F(GraphOptTest, KPFusedSparseDynamicStitchZeroInputNoCrash) {
++  Scope s = Scope::NewRootScope();
++  Output p0 =
++      Placeholder(s.WithOpName("p0"), DT_INT32, Placeholder::Shape({1}));
++  Output p1 =
++      Placeholder(s.WithOpName("p1"), DT_INT32, Placeholder::Shape({1}));
++  Output v0 =
++      Placeholder(s.WithOpName("v0"), DT_FLOAT, Placeholder::Shape({1}));
++  Output v1 =
++      Placeholder(s.WithOpName("v1"), DT_FLOAT, Placeholder::Shape({1}));
++  Output stitch = ParallelDynamicStitch(s.WithOpName("stitch"), {p0, p1},
++                                        {v0, v1})
++                      .merged;
++  Output indices =
++      Placeholder(s.WithOpName("indices"), DT_INT32, Placeholder::Shape({1}));
++  Output segment_ids = Placeholder(s.WithOpName("segment_ids"), DT_INT32,
++                                   Placeholder::Shape({1}));
++  Output reduced =
++      SparseSegmentSum(s.WithOpName("reduced"), stitch, indices, segment_ids);
++
++  GraphDef graph;
++  TF_ASSERT_OK(s.ToGraphDef(&graph));
++  for (int i = 0; i < graph.node_size(); ++i) {
++    if (graph.node(i).name() == "stitch") {
++      graph.mutable_node(i)->clear_input();
++    }
++  }
++
++  GrapplerItem item;
++  item.graph = graph;
++  GraphProperties props(item);
++  const int node_count_before = graph.node_size();
++
++  setenv("ANNC_FUSED_SPS_STITCH", "1", 1);
++  annc::run_graph_optimization(&graph, props);  // must not crash
++  EXPECT_EQ(graph.node_size(), node_count_before);
++  EXPECT_EQ(CountOp(graph, "KPFusedSparseDynamicStitch"), 0);
++
++  unsetenv("ANNC_FUSED_SPS_STITCH");
++  setenv("ANNC_FUSED_SPS_STITCH_REDUCE", "1", 1);
++  annc::run_graph_optimization(&graph, props);  // must not crash
++  EXPECT_EQ(graph.node_size(), node_count_before);
++  EXPECT_EQ(CountOp(graph, "KPFusedSparseDynamicStitch"), 0);
++}
++
++// A Reshape without inputs: IsReshape() only checks the op type, so the
++// EmbeddingPadding rewriter used to dereference node->input(0) unconditionally
++// once the node had a ConcatV2 user.
++TEST_F(GraphOptTest, KPFusedEmbeddingPaddingZeroInputNoCrash) {
++  setenv("ANNC_FUSED_EMD_PADDING", "1", 1);
++
++  Scope s = Scope::NewRootScope();
++  Output data = Placeholder(s.WithOpName("data"), DT_FLOAT,
++                            Placeholder::Shape({150, 10}));
++  Output reshape_sizes =
++      Placeholder(s.WithOpName("reshape_sizes"), DT_INT32,
++                  Placeholder::Shape({2}));
++  Output reshape = Reshape(s.WithOpName("reshape"), data, reshape_sizes);
++  Output axis1 = Const(s.WithOpName("axis1"), 1);
++  Output concat2 = Concat(s.WithOpName("concat2"), {reshape, reshape}, axis1);
++
++  GraphDef graph;
++  TF_ASSERT_OK(s.ToGraphDef(&graph));
++  for (int i = 0; i < graph.node_size(); ++i) {
++    if (graph.node(i).name() == "reshape") {
++      graph.mutable_node(i)->clear_input();
++    }
++  }
++
++  GrapplerItem item;
++  item.graph = graph;
++  GraphProperties props(item);
++  const int node_count_before = graph.node_size();
++  annc::run_graph_optimization(&graph, props);  // must not crash
++
++  EXPECT_EQ(graph.node_size(), node_count_before);
++  EXPECT_EQ(CountOp(graph, "KPFusedEmbeddingPadding"), 0);
 +}
 +
 +// ANNCAnyFusionEnabled must reflect the ANNC_FUSED_* environment: false when
