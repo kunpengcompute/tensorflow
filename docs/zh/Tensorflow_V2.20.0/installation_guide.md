@@ -168,7 +168,7 @@ Bazel 7.4.1官方发布的独立二进制包已内置JDK 21（OpenJDK 21.0.4）�
      --output-dir ../tensorflow-full-default
    ```
 
-   如需其他组合，只需修改`--feature-set`。输出目录包含官方TensorFlow `v2.20.0`完整源码、所选补丁。
+   如需其他组合，只需修改`--feature-set`。tensorflow-full-default表示输出的TensorFlow源码根目录，输出目录包含官方TensorFlow `v2.20.0`完整源码、所选补丁以及自动生成的`tensorflow/feature_copts.bzl`。
 
 ## 准备特性依赖
 
