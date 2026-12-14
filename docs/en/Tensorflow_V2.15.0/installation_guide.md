@@ -1,6 +1,6 @@
 # Installation Guide
 
-<!-- md-trans-meta sourceCommit=5304d8020211b4715dabef7af6cb1c8f8366924b translatedAt=2026-10-29T11:08:15.888Z pushedAt=2026-10-30T12:33:28.005Z -->
+<!-- md-trans-meta sourceCommit=e7a0fe3fb64a43f5fadc1652e65b805d8d31d3ce translatedAt=2026-11-26T06:48:54.835Z pushedAt=2026-11-26T08:29:14.144Z -->
 
 This document describes the installation process in the following order: preparing the build environment, preparing the TensorFlow source code, preparing feature dependencies, building TensorFlow artifacts, and verifying the features.
 
@@ -11,18 +11,15 @@ The build environment for the currently maintained version is as follows.
 | Item | Version or Requirement |
 | --- | --- |
 | CPU | <ul><li>New Kunpeng 920 processor model</li><li>Kunpeng 950 processor</li></ul> |
-| OS | <ul><li>openEuler 22.03 LTS SP3</li><li>openEuler 24.03 LTS SP3</li></ul> |
+| OS | openEuler 24.03 LTS SP3 |
 | GCC/G++ | 12.3.1 |
 | Bazel | 6.5.0 |
 | Python | 3.11.x |
 
-Install the basic dependencies and enable GCC 12.3.1.
+Install the basic dependencies.
 
    ```bash
-   yum install -y gcc-toolset-12-gcc* git patch patchelf perl \
-   python3 python3-devel tar unzip wget zip
-   export PATH=/opt/openEuler/gcc-toolset-12/root/usr/bin/:$PATH
-   export LD_LIBRARY_PATH=/opt/openEuler/gcc-toolset-12/root/usr/lib64/:$LD_LIBRARY_PATH
+   yum install -y gcc gcc-c++ git patch python3 python3-devel unzip
    ```
 
 Both TensorFlow and TensorFlow Serving are built using Bazel 6.5.0. For the Bazel installation method, see [Installing Bazel](https://www.hikunpeng.com/document/detail/en/SRA/ecosystemEnable/TensorFlowServing/kunpengtfserving_02_0009.html).
@@ -113,8 +110,8 @@ To verify package integrity, perform the following steps.
    ```
 
    After the command is executed, the checksum is displayed.
-
-2. Compare the checksum calculated in step 1 with the SHA256 value in the checksum file. If they match, the package is intact. Otherwise, download the package again.
+2. Compare the checksum calculated in step 1 with the SHA256 value in the checksum file.<br>
+   If they match, the package is intact. Otherwise, download the package again.
 
 #### Installing the KDNN Software Package
 
@@ -131,11 +128,11 @@ To verify package integrity, perform the following steps.
 2. Place the KDNN header files and the thread pool static library into the generated TensorFlow source code.
 
    ```bash
-   export TF_PATH=/path/to/tensorflow
-   mkdir -p $TF_PATH/third_party/KDNN/src
-   cp -r /usr/local/kdnn/include $TF_PATH/third_party/KDNN/
-   cp /usr/local/kdnn/lib/threadpool/libkdnn.a \
-   $TF_PATH/third_party/KDNN/src/
+    export TF_PATH=/path/to/tensorflow
+    mkdir -p $TF_PATH/third_party/KDNN/src
+    cp -r /usr/local/kdnn/include $TF_PATH/third_party/KDNN/
+    cp /usr/local/kdnn/lib/threadpool/libkdnn.a \
+     $TF_PATH/third_party/KDNN/src/
    ```
 
 3. Apply the KDNN header file adaptation patch.
@@ -162,8 +159,7 @@ The ANNC static graph fusion code is already included in the `kdnn-annc` and `fu
 
    >![note](public_sys-resources/icon-note.gif) **NOTE**
    >
-   >- If only the KEmbedding dynamic library is needed, it can be built separately from the generated TensorFlow source code.
-   >- Skip this step if the complete TensorFlow artifacts need to be built.
+   >- If only the KEmbedding dynamic library is needed, you can build it separately in the generated TensorFlow source code. If you need to build the complete TensorFlow artifacts, skip this step.
 
 2. The build artifact is `bazel-bin/third_party/kembedding/kembedding_embedding_table_lookup.so`.
 
@@ -417,9 +413,9 @@ TensorFlow Serving is integrated through the local TensorFlow source code. When 
 
 The Legacy patch contains features such as historical Runtime scheduling, legacy fused Embedding, ANNC graph compilation, and legacy XLA execution. It is only allowed to be independently applied to the official TensorFlow `v2.15.0` baseline.
 
->![note](public_sys-resources/icon-note.gif) **NOTE**
+>![](public_sys-resources/icon-note.gif) **NOTE**
 >
->The Legacy patch does not depend on `common`, is not part of the currently maintained feature combinations, and is not guaranteed to be compatible with KDNN, ANNC static graph fusion, or KEmbedding patches.
+>- The Legacy patch does not depend on `common`, is not part of the currently maintained feature combinations, and is not guaranteed to be compatible with KDNN, ANNC static graph fusion, or KEmbedding patches.
 
    ```bash
    git clone -b v2.15.0 https://github.com/tensorflow/tensorflow.git tensorflow-legacy

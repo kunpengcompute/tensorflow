@@ -134,42 +134,13 @@ Legacy补丁只允许独立应用到官方基线，不依赖公共构建集成�
 
 ## 学习文档
 
-<table>
-<thead align="left">
-<tr id="row1291816372202">
-<th class="cellrowborder" valign="top" width="17.64176417641764%" id="mcps1.1.4.1.2"><p id="p13918183762016">Tensorflow V2.15.0 学习资源名称</p></th>
-<th class="cellrowborder" valign="top" width="17.64176417641764%" id="mcps1.1.4.1.3"><p id="p13918183762016">Tensorflow V2.20.0 学习资源名称</p></th>
-<th class="cellrowborder" valign="top" width="72.57725772577258%" id="mcps1.1.4.1.4"><p id="p89181437152019">学习资源简介</p></th>
-</tr>
-</thead>
-<tbody>
-<tr id="row179181137112015">
-<td class="cellrowborder" valign="top" width="17.64176417641764%" headers="mcps1.1.4.1.2"><p id="p2091893722011"><a href="./docs/zh/Tensorflow_V2.15.0/release_notes.md">版本说明书</a></p></td>
-<td class="cellrowborder" valign="top" width="17.64176417641764%" headers="mcps1.1.4.1.3"><p id="p2091893722011"><a href="./docs/zh/Tensorflow_V2.20.0/release_notes.md">版本说明书</a></p></td>
-<td class="cellrowborder" valign="top" width="72.57725772577258%" headers="mcps1.1.4.1.4"><p id="p491893752010">提供鲲鹏TensorFlow每个发布版本的基础信息和特性更新信息。</p></td>
-</tr>
-<tr id="row179181137112015">
-<td class="cellrowborder" valign="top" width="17.64176417641764%" headers="mcps1.1.4.1.2"><p id="p2091893722011"><a href="./docs/zh/Tensorflow_V2.15.0/feature_introduction.md">特性介绍</a></p></td>
-<td class="cellrowborder" valign="top" width="17.64176417641764%" headers="mcps1.1.4.1.3"><p id="p2091893722011"><a href="./docs/zh/Tensorflow_V2.20.0/feature_introduction.md">特性介绍</a></p></td>
-<td class="cellrowborder" valign="top" width="72.57725772577258%" headers="mcps1.1.4.1.4"><p id="p491893752010">提供鲲鹏TensorFlow特性介绍。</p></td>
-</tr>
-<tr id="row939116371143">
-<td class="cellrowborder" valign="top" width="17.64176417641764%" headers="mcps1.1.4.1.2"><p id="p03913372046"><a href="./docs/zh/Tensorflow_V2.15.0/quick_start.md">快速入门</a></p></td>
-<td class="cellrowborder" valign="top" width="17.64176417641764%" headers="mcps1.1.4.1.3"><p id="p03913372046"><a href="./docs/zh/Tensorflow_V2.20.0/quick_start.md">快速入门</a></p></td>
-<td class="cellrowborder" valign="top" width="72.57725772577258%" headers="mcps1.1.4.1.4"><p id="p1139217371746">提供鲲鹏TensorFlow快速入门指导。</p></td>
-</tr>
-<tr id="row2918153732017">
-<td class="cellrowborder" valign="top" width="17.64176417641764%" headers="mcps1.1.4.1.2"><p id="p17918337172020"><a href="./docs/zh/Tensorflow_V2.15.0/installation_guide.md">安装指南</a></p></td>
-<td class="cellrowborder" valign="top" width="17.64176417641764%" headers="mcps1.1.4.1.3"><p id="p17918337172020"><a href="./docs/zh/Tensorflow_V2.20.0/installation_guide.md">安装指南</a></p></td>
-<td class="cellrowborder" valign="top" width="72.57725772577258%" headers="mcps1.1.4.1.4"><p id="p15918183742018">提供鲲鹏TensorFlow编译安装方法指导。</p></td>
-</tr>
-<tr id="row2918153732017">
-<td class="cellrowborder" valign="top" width="17.64176417641764%" headers="mcps1.1.4.1.2"><p id="p17918337172020"><a href="./docs/zh/Tensorflow_V2.15.0/api_reference.md">API参考</a></p></td>
-<td class="cellrowborder" valign="top" width="17.64176417641764%" headers="mcps1.1.4.1.3"><p id="p17918337172020"><a href="./docs/zh/Tensorflow_V2.20.0/api_reference.md">API参考</a></p></td>
-<td class="cellrowborder" valign="top" width="72.57725772577258%" headers="mcps1.1.4.1.4"><p id="p15918183742018">提供鲲鹏TensorFlow API使用参考。</p></td>
-</tr>
-</tbody>
-</table>
+| Tensorflow V2.15.0 学习资源名称 | Tensorflow V2.20.0 学习资源名称 | 学习资源简介 |
+| --- | --- | --- |
+| 《[版本说明书](./docs/zh/Tensorflow_V2.15.0/release_notes.md)》 | 《[版本说明书](./docs/zh/Tensorflow_V2.20.0/release_notes.md)》 | 提供鲲鹏TensorFlow每个发布版本的基础信息和特性更新信息。 |
+| 《[特性介绍](./docs/zh/Tensorflow_V2.15.0/feature_introduction.md)》 | 《[特性介绍](./docs/zh/Tensorflow_V2.20.0/feature_introduction.md)》 | 提供鲲鹏TensorFlow特性介绍。 |
+| 《[快速入门](./docs/zh/Tensorflow_V2.15.0/quick_start.md)》 | 《[快速入门](./docs/zh/Tensorflow_V2.20.0/quick_start.md)》 | 提供鲲鹏TensorFlow快速入门指导。 |
+| 《[安装指南](./docs/zh/Tensorflow_V2.15.0/installation_guide.md)》 | 《[安装指南](./docs/zh/Tensorflow_V2.20.0/installation_guide.md)》 | 提供鲲鹏TensorFlow编译安装方法指导。 |
+| 《[API参考](./docs/zh/Tensorflow_V2.15.0/api_reference.md)》 | 《[API参考](./docs/zh/Tensorflow_V2.20.0/api_reference.md)》 | 提供鲲鹏TensorFlow API使用参考。 |
 
 ## 免责声明
 

@@ -392,45 +392,12 @@ mode;m-n;k，默认0。
 **表 1** 线程亲和性隔离参数格式取值说明<a id="线程亲和性隔离参数格式取值说明"></a>
 
 <a name="table12688064377"></a>
-<table><thead align="left"><tr id="row468814643718"><th class="cellrowborder" valign="top" width="7.43925607439256%" id="mcps1.2.5.1.1"><p id="p176881266377"><a name="p176881266377"></a><a name="p176881266377"></a>参数</p>
-</th>
-<th class="cellrowborder" valign="top" width="15.448455154484552%" id="mcps1.2.5.1.2"><p id="p14656122373711"><a name="p14656122373711"></a><a name="p14656122373711"></a>取值范围</p>
-</th>
-<th class="cellrowborder" valign="top" width="27.90720927907209%" id="mcps1.2.5.1.3"><p id="p1768920617371"><a name="p1768920617371"></a><a name="p1768920617371"></a>含义</p>
-</th>
-<th class="cellrowborder" valign="top" width="49.2050794920508%" id="mcps1.2.5.1.4"><p id="p3689265373"><a name="p3689265373"></a><a name="p3689265373"></a>约束</p>
-</th>
-</tr>
-</thead>
-<tbody><tr id="row168915612378"><td class="cellrowborder" valign="top" width="7.43925607439256%" headers="mcps1.2.5.1.1 "><p id="p196891768371"><a name="p196891768371"></a><a name="p196891768371"></a>mode</p>
-</td>
-<td class="cellrowborder" valign="top" width="15.448455154484552%" headers="mcps1.2.5.1.2 "><p id="p265616232373"><a name="p265616232373"></a><a name="p265616232373"></a>0、1、2</p>
-</td>
-<td class="cellrowborder" valign="top" width="27.90720927907209%" headers="mcps1.2.5.1.3 "><a name="ul1088015211937"></a><a name="ul1088015211937"></a><ul id="ul1088015211937"><li>0：OFF，不使能线程亲和。</li><li>1：ORDER，按顺序绑核。</li><li>2：INTERVAL，交叉绑核。</li></ul>
-</td>
-<td class="cellrowborder" valign="top" width="49.2050794920508%" headers="mcps1.2.5.1.4 "><p id="p46891769376"><a name="p46891769376"></a><a name="p46891769376"></a>mode=0时，m-n、k两个参数无效（可不填）。</p>
-</td>
-</tr>
-<tr id="row8689116183715"><td class="cellrowborder" valign="top" width="7.43925607439256%" headers="mcps1.2.5.1.1 "><p id="p176894612375"><a name="p176894612375"></a><a name="p176894612375"></a>m-n</p>
-</td>
-<td class="cellrowborder" valign="top" width="15.448455154484552%" headers="mcps1.2.5.1.2 "><p id="p26571123153717"><a name="p26571123153717"></a><a name="p26571123153717"></a>可用的CPU核</p>
-</td>
-<td class="cellrowborder" valign="top" width="27.90720927907209%" headers="mcps1.2.5.1.3 "><p id="p768915663712"><a name="p768915663712"></a><a name="p768915663712"></a><span>绑核范围[m, n]</span>。</p>
-</td>
-<td class="cellrowborder" valign="top" width="49.2050794920508%" headers="mcps1.2.5.1.4 "><p id="p7689660371"><a name="p7689660371"></a><a name="p7689660371"></a><span>m </span><span>&lt;</span><span>= n</span>。</p>
-</td>
-</tr>
-<tr id="row3273102020388"><td class="cellrowborder" valign="top" width="7.43925607439256%" headers="mcps1.2.5.1.1 "><p id="p1427332019385"><a name="p1427332019385"></a><a name="p1427332019385"></a>k</p>
-</td>
-<td class="cellrowborder" valign="top" width="15.448455154484552%" headers="mcps1.2.5.1.2 "><p id="p7273122013811"><a name="p7273122013811"></a><a name="p7273122013811"></a>可用的CPU核</p>
-</td>
-<td class="cellrowborder" valign="top" width="27.90720927907209%" headers="mcps1.2.5.1.3 "><p id="p727352063819"><a name="p727352063819"></a><a name="p727352063819"></a>分配给TensorFlow线程的核数。</p>
-</td>
-<td class="cellrowborder" valign="top" width="49.2050794920508%" headers="mcps1.2.5.1.4 "><p id="p6273142017388"><a name="p6273142017388"></a><a name="p6273142017388"></a>k &lt;= n - m + 1，即不大于绑核总数；mode=2时，参数k无效（可不填）。</p>
-</td>
-</tr>
-</tbody>
-</table>
+
+| 参数 | 取值范围 | 含义 | 约束 |
+| --- | --- | --- | --- |
+| mode | 0、1、2 | 0：OFF，不使能线程亲和；1：ORDER，按顺序绑核；2：INTERVAL，交叉绑核 | mode=0时，m-n、k两个参数无效（可不填）。 |
+| m-n | 可用的CPU核 | 绑核范围[m, n]。 | m <= n。 |
+| k | 可用的CPU核 | 分配给TensorFlow线程的核数。 | k <= n - m + 1，即不大于绑核总数；mode=2时，参数k无效（可不填）。 |
 
 > ![icon note](public_sys-resources/icon-note.gif) **说明：**
 > numactl是一个在Linux系统上用于控制和管理NUMA（非统一内存访问，Non-Uniform Memory Access）架构的工具。可通过yum工具安装。

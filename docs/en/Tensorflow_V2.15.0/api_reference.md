@@ -1,6 +1,6 @@
 # API Reference
 
-<!-- md-trans-meta sourceCommit=5304d8020211b4715dabef7af6cb1c8f8366924b translatedAt=2026-10-29T10:56:10.708Z pushedAt=2026-10-30T11:14:52.870Z -->
+<!-- md-trans-meta sourceCommit=cc3c2994d26d9eb908b02b0e7003c1e477bfb1df translatedAt=2026-11-26T06:48:54.835Z pushedAt=2026-11-26T08:29:14.144Z -->
 
 This document describes the interface features including the TensorFlow KDNN thread passthrough, SparseMatmul multi-threading optimization, EmbeddingTableLookup operator of the KEmbedding operator library, ANNC static graph fusion and graph compilation optimization, as well as the variables, parameters, and usage examples of the TensorFlow Serving thread scheduling interfaces. It is intended for users who perform model inference and graph optimization development with TensorFlow V2.15.0 on the Kunpeng platform.
 
@@ -22,10 +22,10 @@ Controls the enablement of KDNN optimization features.
 
 **Variable Value**
 
-* 0: KDNN is disabled.
-* 1: KDNN is enabled.
+* `0`: KDNN is disabled.
+* `1`: KDNN is enabled.
 
-**Sample**
+**Usage Example**
 
 Set the process environment variable `TF_ENABLE_KDNN_OPTS` before the first invocation of a KDNN operator. For example, in Python, the process environment variable can be set using the command `os.environ['TF_ENABLE_KDNN_OPTS'] = str(1)`.
 
@@ -41,7 +41,7 @@ The operator is designed based on the compressed sparse row (CSR) storage struct
 
 Internal computing interface.
 
-**Input Parameter**
+**Input Parameters**
 
 | Parameter | Type | Description |
 | ----------- | ------------- | ---------- |
@@ -55,7 +55,7 @@ Internal computing interface.
 | y | FLOAT * | Output matrix. |
 | ldy | const KDNN_INT | Stride of matrix `y`. |
 
-**Output Parameter**
+**Output Parameters**
 
 None. The result is returned through the `y` parameter.
 
@@ -98,20 +98,20 @@ This operator retrieves sparse embeddings from the resource table `EmbeddingInde
 
 TensorFlow OpKernel class.
 
-**Input Parameter**
+**Input Parameters**
 
 | Parameter | Type | Description |
 | ---------------- | ------------- | ------ |
-| keys | int64 tensor | List of embedding keys to look up, whose shape is [key_cnt]. |
-| table_handle | resource | Resource table handle, created through EmbeddingIndexToValueTable and loaded with embedding data. |
+| keys | int64 tensor | List of embedding keys to look up, whose shape is `[key_cnt]`. |
+| table_handle | resource | Resource table handle, created through `EmbeddingIndexToValueTable` and loaded with embedding data. |
 
-**Output Parameter**
+**Output Parameters**
 
 | Parameter | Type | Description |
 | --------------- | ------------- | ------------- |
-| indices | int64 tensor | Indices of the SparseTensor, whose shape is [N, 2], where N is the total number of non-zero elements hit, and the second dimension is [row, col]. |
-| values | float tensor | Values of the SparseTensor, whose shape is [N], corresponding one-to-one with indices. |
-| dense_shape | int64 tensor | Dense shape, whose shape is [2], with the value [key_cnt, emb_dim]. |
+| indices | int64 tensor | Indices of the SparseTensor, whose shape is `[N, 2]`, where N is the total number of non-zero elements hit, and the second dimension is `[row, col]`. |
+| values | float tensor | Values of the SparseTensor, whose shape is `[N]`, in one-to-one correspondence with `indices`. |
+| dense_shape | int64 tensor | Dense shape, whose shape is `[2]`, with the value `[key_cnt, emb_dim]`. |
 
 **Core Attribute**
 
@@ -125,12 +125,12 @@ TensorFlow OpKernel class.
 
 **Other Related Operators**
 
-* <code>EmbeddingIndexToValueTable</code>: creates a resource table handle.
-* <code>InitializeEmbeddingIndexToValueTableFromTextFile</code>: initializes the resource table from a binary file.
+* `EmbeddingIndexToValueTable`: creates a resource table handle.
+* `InitializeEmbeddingIndexToValueTableFromTextFile`: initializes the resource table from a binary file.
 
 The retention of `TextFile` in this interface name is due to historical naming. The actual input file read is not a text file, but a kembedding binary table file described below.
 
-**Sample**
+**Usage Example**
 
 ```python
 import tensorflow as tf
@@ -175,7 +175,7 @@ with tf.compat.v1.Session() as sess:
 
 ## Using the TensorFlow ANNC Static Graph Fusion Feature
 
-The TensorFlow ANNC static graph fusion feature is enabled or disabled by environment variables. For details, see [Table 1 Environment variables for enabling or disabling ANNC static graph fusion](#table473618378218)
+The TensorFlow ANNC static graph fusion feature is enabled or disabled by environment variables. For details, see [Table 1 Environment variables for enabling or disabling ANNC static graph fusion](#table473618378218).
 
 The default value of each feature switch is `0`, indicating that the ANNC static graph fusion function is disabled. To use this function, you need to manually set the environment variable before graph optimization. For example, you can set the environment variable in Python as follows:
 
@@ -227,7 +227,7 @@ Graph fusion startup command.
 * `-O /path/to/new_save_model.pb`: Model after graph fusion
 * `pass`: Graph fusion strategy (currently supports `lookup_embedding_hash`).
 
-**Sample**
+**Usage Example**
 
 ```bash
 annc-opt -I /base_model/wide_and_deep/1/ -O /optimized_model/wide_and_deep/1/ lookup_embedding_hash
@@ -250,7 +250,7 @@ Compiles ANNC and enables XLA graph fusion optimization.
 
 The feature is enabled when the environment variable value is `"--graph-opt"`.
 
-**Sample**
+**Usage Example**
 
 ```bash
 export ANNC_FLAGS="--graph-opt"
@@ -262,7 +262,7 @@ The optimized operator interfaces include redundant operator, matrix operator, a
 
 **Table 1** Operator optimization interface<a id="operator-optimization-interface"></a>
 
-| Interface | Interface | Environment Variable | Value Range | Usage Example |
+| Interface | Description | Environment Variable | Value Range | Usage Example |
 | ---- | ---- | ---- | ---- | ---- |
 | Redundant operator optimization interface | Enables redundant operator optimization. | ENABLE_BISHENG_GRAPH_OPT | The feature is enabled when the environment variable is non-empty. | export ENABLE_BISHENG_GRAPH_OPT="" |
 | Matrix operator optimization interface | Enables matrix operator optimization. | ANNC_FLAGS | The feature is enabled when the environment variable value is `"--gemm-opt"`. | export ANNC_FLAGS="--gemm-opt" |
@@ -288,7 +288,7 @@ Constant folding startup command.
 * `-O /path/to/new_save_model.pb`: Model after constant folding
 * `pass`: `layout_matmul`
 
-**Sample**
+**Usage Example**
 
 ```bash
 annc-opt -I /base_model/wide_and_deep/1/ -O /folding/wide_and_deep/1/ layout_matmul
@@ -308,7 +308,7 @@ Enables constant folding optimization.
 
 The feature is enabled when the environment variable value is `"--layout-matmul"`.
 
-**Sample**
+**Usage Example**
 
 ```bash
 export ANNC_FLAGS="--layout-matmul"
@@ -354,7 +354,7 @@ When the single-core inference latency meets service requirements, this option c
 * `--tensorflow_inter_op_parallelism=80`: Sets the inter-op parallelism to the number of CPU cores.
 * `--batch_op_scheduling=true`: Enables the batch operator scheduling feature.
 
-**Sample**
+**Usage Example**
 
 ```bash
 /path/to/tensorflow_model_server  --port=8850 \
@@ -394,45 +394,12 @@ std::string
 **Table 1** Thread affinity isolation parameter values<a id="thread-affinity-isolation-parameter-values"></a>
 
 <a name="table12688064377"></a>
-<table><thead align="left"><tr id="row468814643718"><th class="cellrowborder" valign="top" width="7.43925607439256%" id="mcps1.2.5.1.1"><p id="p176881266377"><a name="p176881266377"></a><a name="p176881266377"></a>Parameter</p>
-</th>
-<th class="cellrowborder" valign="top" width="15.448455154484552%" id="mcps1.2.5.1.2"><p id="p14656122373711"><a name="p14656122373711"></a><a name="p14656122373711"></a>Value Range</p>
-</th>
-<th class="cellrowborder" valign="top" width="27.90720927907209%" id="mcps1.2.5.1.3"><p id="p1768920617371"><a name="p1768920617371"></a><a name="p1768920617371"></a>Description</p>
-</th>
-<th class="cellrowborder" valign="top" width="49.2050794920508%" id="mcps1.2.5.1.4"><p id="p3689265373"><a name="p3689265373"></a><a name="p3689265373"></a>Constraint</p>
-</th>
-</tr>
-</thead>
-<tbody><tr id="row168915612378"><td class="cellrowborder" valign="top" width="7.43925607439256%" headers="mcps1.2.5.1.1 "><p id="p196891768371"><a name="p196891768371"></a><a name="p196891768371"></a>mode</p>
-</td>
-<td class="cellrowborder" valign="top" width="15.448455154484552%" headers="mcps1.2.5.1.2 "><p id="p265616232373"><a name="p265616232373"></a><a name="p265616232373"></a><code>0</code>, <code>1</code>, or <code>2</code></p>
-</td>
-<td class="cellrowborder" valign="top" width="27.90720927907209%" headers="mcps1.2.5.1.3 "><a name="ul1088015211937"></a><a name="ul1088015211937"></a><ul id="ul1088015211937"><li><code>0</code>: (OFF) Thread affinity is disabled. </li><li><code>1</code>: (ORDER) Cores are bound in sequence. </li><li><code>2</code>: (INTERVAL) Cores are bound in an interleaved manner.</li></ul>
-</td>
-<td class="cellrowborder" valign="top" width="49.2050794920508%" headers="mcps1.2.5.1.4 "><p id="p46891769376"><a name="p46891769376"></a><a name="p46891769376"></a>When <code>mode</code> is set to <code>0</code>, <code>m-n</code> and <code>k</code> are invalid and can be omitted.</p>
-</td>
-</tr>
-<tr id="row8689116183715"><td class="cellrowborder" valign="top" width="7.43925607439256%" headers="mcps1.2.5.1.1 "><p id="p176894612375"><a name="p176894612375"></a><a name="p176894612375"></a>m-n</p>
-</td>
-<td class="cellrowborder" valign="top" width="15.448455154484552%" headers="mcps1.2.5.1.2 "><p id="p26571123153717"><a name="p26571123153717"></a><a name="p26571123153717"></a>Available CPU cores</p>
-</td>
-<td class="cellrowborder" valign="top" width="27.90720927907209%" headers="mcps1.2.5.1.3 "><p id="p768915663712"><a name="p768915663712"></a><a name="p768915663712"></a><span>The core binding range is [m, n]</span>.</p>
-</td>
-<td class="cellrowborder" valign="top" width="49.2050794920508%" headers="mcps1.2.5.1.4 "><p id="p7689660371"><a name="p7689660371"></a><a name="p7689660371"></a>m ≤ n</p>
-</td>
-</tr>
-<tr id="row3273102020388"><td class="cellrowborder" valign="top" width="7.43925607439256%" headers="mcps1.2.5.1.1 "><p id="p1427332019385"><a name="p1427332019385"></a><a name="p1427332019385"></a>k</p>
-</td>
-<td class="cellrowborder" valign="top" width="15.448455154484552%" headers="mcps1.2.5.1.2 "><p id="p7273122013811"><a name="p7273122013811"></a><a name="p7273122013811"></a>Available CPU cores</p>
-</td>
-<td class="cellrowborder" valign="top" width="27.90720927907209%" headers="mcps1.2.5.1.3 "><p id="p727352063819"><a name="p727352063819"></a><a name="p727352063819"></a>Number of cores allocated to the TensorFlow thread.</p>
-</td>
-<td class="cellrowborder" valign="top" width="49.2050794920508%" headers="mcps1.2.5.1.4 "><p id="p6273142017388"><a name="p6273142017388"></a><a name="p6273142017388"></a>k ≤ n - m + 1 (the total number of bound cores). When <code>mode</code> is set to <code>2</code>, <code>k</code> is invalid and can be omitted.</p>
-</td>
-</tr>
-</tbody>
-</table>
+
+| Parameter | Value Range | Description | Constraint |
+| --- | --- | --- | --- |
+| mode | `0`, `1`, or `2` | `0`: (OFF) Thread affinity is disabled；`1`: (ORDER) Cores are bound in sequence；`2`: (INTERVAL) Cores are bound in an interleaved manner | When `mode` is set to `0`, `m-n` and `k` are invalid and can be omitted. |
+| m-n | Available CPU cores | The core binding range is [m, n]. | m ≤ n |
+| k | Available CPU cores | Number of cores allocated to the TensorFlow thread. | k ≤ n - m + 1 (the total number of bound cores). When `mode` is set to `2`, `k` is invalid and can be omitted. |
 
 > ![icon note](public_sys-resources/icon-note.gif) **NOTE:**
 > `numactl` is a tool used to control and manage the NUMA architecture on Linux. It can be installed using Yum.
@@ -448,7 +415,7 @@ std::string
 * When TensorFlow scheduling is used, sequential core binding is recommended.
 * When the thread affinity isolation feature is enabled together with the `--batch_op_scheduling` option and hyper-threading is turned on, interleaved core binding is recommended.
 
-**Sample**
+**Usage Example**
 
 Consider a server with 160 physical cores, 320 cores in total with hyper-threading enabled, 4 NUMA nodes, and 80 cores per NUMA node.
 
@@ -468,4 +435,4 @@ Consider a server with 160 physical cores, 320 cores in total with hyper-threadi
 
 | Version | Date | Description |
 | ---------- | -------- | -------- |
-| 01 | 2026-09-30 | This is the first official release.<ul><li>Added the KEmbedding custom operator library, providing the EmbeddingTableLookup operator description.</li><li>Added the KDNN SparseMatmul multi-threading optimization interface description.</li><li>Optimized document structure.</li></ul> |
+| 01 | 2026-09-30 | This is the first official release. |

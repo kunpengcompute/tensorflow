@@ -411,7 +411,7 @@ TensorFlow Serving通过本地TensorFlow源码完成集成。更换特性组合�
 
 Legacy补丁包含历史Runtime调度、旧融合Embedding、ANNC图编译和旧XLA执行等功能，只允许独立应用到官方TensorFlow `v2.15.0`基线。
 
->![](public_sys-resources/icon-note.gif) **说明：**
+>![note](public_sys-resources/icon-note.gif) **说明：**
 >
 >- Legacy补丁不依赖common，不属于当前维护的特性组合，也不保证与KDNN、ANNC静态图融合或KEmbedding补丁兼容。
 

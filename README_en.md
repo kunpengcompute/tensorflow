@@ -1,11 +1,12 @@
 # Introduction to Kunpeng TensorFlow
 
-<!-- md-trans-meta sourceCommit=5304d8020211b4715dabef7af6cb1c8f8366924b translatedAt=2026-10-29T06:48:54.835Z pushedAt=2026-10-30T08:29:14.144Z -->
+<!-- md-trans-meta sourceCommit=cc3c2994d26d9eb908b02b0e7003c1e477bfb1df translatedAt=2026-11-26T06:48:54.835Z pushedAt=2026-11-26T08:29:14.144Z -->
 
-[简体中文](./README.md) | English
+[简体中文](./README.md)|English
 
 ## Latest News
 
+- \[2026-12-30\]: Added a densification optimization for SparseMatmul in low-sparsity scenarios in TensorFlow V2.20.0, and added operators such as KPFusedSparseDynamicStitchSum to the ANNC graph fusion optimization feature.
 - \[2026-09-30\]: Introduced the FlashAttentionGraphOptimization (FAGO) static graph fusion feature in TensorFlow V2.20.0, supporting the FlashAttentionForward operator. Added the KEmbedding custom operator library with EmbeddingTableLookup and added KDNN SparseMatmul multithreading optimization in TensorFlow V2.15.0; restructured patch releases into maintained common, KDNN kernel optimizations, ANNC static graph fusion, and KEmbedding custom operator; and froze runtime, the old fused embedding implementation, and old XLA execution features into a standalone Legacy patch.
 - \[2026-06-30\]: Added the TensorFlow ANNC static graph fusion feature in TensorFlow V2.15.0, adapted to the Kunpeng 950 processor and supporting operators such as KPFusedGather and KPFusedSparseReshape. Added constant folding optimization to TensorFlow ANNC for graph compilation, adapted to the Kunpeng 950 processor.
 - \[2026-03-30\]: Added the TensorFlow KDNN thread passthrough feature in TensorFlow V2.15.0, supporting operators such as batchmatmul, concat, and softmax.
@@ -33,7 +34,7 @@ tensorflow
         ├── patch_manager.py                            # Patch maintenance and verification tool
         └── SHA256SUMS                                  # Release file checksum
     └── Tensorflow_V2.20.0                              # TensorFlow 2.20.0 patch directory
-        ├── feature                                     # Common build integration (common), FAGO static graph fusion
+        ├── feature                                     # Common build integration (common), KDNN kernel optimizations, ANNC static graph fusion, and KEmbedding custom operator
         ├── manifest.json                               # Patch grouping and profile definition
         ├── prepare_source.py                           # Complete source code creation tool
         ├── patch_manager.py                            # Patch maintenance and verification tool
@@ -80,11 +81,10 @@ tensorflow
 
 | Feature | Status | Description |
 | --- | --- | --- |
-| KDNN thread passthrough | Maintained | Passes the TensorFlow thread pool to KDNN to reduce scheduling overhead. |
-| KDNN SparseMatmul multithreading optimization | Maintained | Uses data parallelism, lock-free execution, and load balancing for sparse matrix multiplication. |
-| ANNC static graph fusion | Maintained | Replaces matching embedding subgraphs with fused operators through the remapper. |
-| KEmbedding custom operator | Maintained | Provides EmbeddingTableLookup for recommendation inference workloads. |
-| Runtime, old fused embedding, and old XLA execution | Legacy | Published as a standalone frozen patch outside the default profiles. |
+| KDNN thread passthrough | Evolving | Passes the TensorFlow thread pool to KDNN to reduce scheduling overhead. |
+| KDNN SparseMatmul multithreading optimization | Evolving | Reduces the time cost of sparse matrix multiplication through data parallelism, lock-free design, and load balancing. |
+| ANNC static graph fusion | Evolving | Replaces matching embedding subgraphs with fused operators through the remapper. |
+| KEmbedding custom operator | Evolving | Provides the EmbeddingTableLookup operator for recommendation inference workloads. |
 
 For detailed information about the features of Kunpeng TensorFlow V2.15.0, see [Feature Introduction](./docs/en/Tensorflow_V2.15.0/feature_introduction.md).
 
@@ -97,7 +97,7 @@ All patches use the pinned official TensorFlow `v2.15.0` commit `6887368d6d46223
 | common-only | common | Build and compatibility changes only, with no acceleration features. |
 | kdnn-core | common + KDNN | KDNN kernel optimizations; recommended as the basic configuration. |
 | kdnn-annc | common + KDNN + ANNC | KDNN plus ANNC static graph fusion. |
-| full-default | common + KDNN + ANNC + KEmbedding | All currently maintained features, including KEmbedding custom operator. |
+| full-default | common + KDNN + ANNC + KEmbedding | All currently maintained features, including KEmbedding custom operators. |
 
 The maintained series requires generating `tensorflow/feature_copts.bzl` for each feature set. See [README_en](./patches/Tensorflow_V2.15.0/README_en.md) in the `patches` directory to build the source.
 
@@ -109,18 +109,22 @@ The Legacy patch can only be applied independently to the official baseline. It 
 
 | Feature | Status | Description |
 | --- | --- | --- |
-| FlashAttentionGraphOptimization (FAGO) static graph fusion | Maintained | Provides the FlashAttentionForward operator for recommendation inference scenarios. |
+| KDNN kernel optimizations | Evolving | Passes the TensorFlow thread pool to KDNN to reduce scheduling overhead; supports operators such as SparseMatmul. |
+| ANNC static graph fusion | Evolving | Replaces subgraphs with a fixed structure with fused operators through the remapper. |
+| KEmbedding custom operator | Evolving | Provides the EmbeddingTableLookup operator for recommendation inference workloads. |
 
 For detailed information about the features of Kunpeng TensorFlow V2.20.0, see [Feature Introduction](./docs/en/Tensorflow_V2.20.0/feature_introduction.md).
 
 ### TensorFlow V2.20.0 Patch Release
 
-All patches use the pinned official TensorFlow `v2.20.0`. Commit ID: `bf5899deaf70fa45173c5c7b8dc9ace8824dc980`
+All patches use the pinned official TensorFlow `v2.20.0` commit `bf5899deaf70fa45173c5c7b8dc9ace8824dc980`.
 
 | Profile | Included Patches | When to Use |
 | --- | --- | --- |
 | common-only | common | Build and compatibility changes only, with no acceleration features. |
-| fago | common+FAGO | FlashAttention fused operator optimization. |
+| kdnn-core | common + KDNN | KDNN kernel optimizations; recommended as the basic configuration. |
+| kdnn-annc | common + KDNN + ANNC | KDNN plus ANNC static graph fusion. |
+| full-default | common + KDNN + ANNC + KEmbedding | All currently maintained features. |
 
 The maintained series requires generating `tensorflow/feature_copts.bzl` for each feature set. See [README_en](./patches/Tensorflow_V2.20.0/README_en.md) in the `patches` directory to build the source.
 
@@ -132,42 +136,13 @@ For the version updates of Kunpeng TensorFlow V2.20.0, see [Release Notes](./doc
 
 ## Documents
 
-<table>
-<thead align="left">
-<tr id="row1291816372202">
-<th class="cellrowborder" valign="top" width="17.64176417641764%" id="mcps1.1.4.1.2"><p id="p13918183762016">TensorFlow V2.15.0 Learning Resource</p></th>
-<th class="cellrowborder" valign="top" width="17.64176417641764%" id="mcps1.1.4.1.3"><p id="p13918183762016">TensorFlow V2.20.0 Learning Resource</p></th>
-<th class="cellrowborder" valign="top" width="72.57725772577258%" id="mcps1.1.4.1.4"><p id="p89181437152019">Description</p></th>
-</tr>
-</thead>
-<tbody>
-<tr id="row179181137112015">
-<td class="cellrowborder" valign="top" width="17.64176417641764%" headers="mcps1.1.4.1.2"><p id="p2091893722011"><a href="./docs/en/Tensorflow_V2.15.0/release_notes.md">Release Notes</a></p></td>
-<td class="cellrowborder" valign="top" width="17.64176417641764%" headers="mcps1.1.4.1.3"><p id="p2091893722011"><a href="./docs/en/Tensorflow_V2.20.0/release_notes.md">Release Notes</a></p></td>
-<td class="cellrowborder" valign="top" width="72.57725772577258%" headers="mcps1.1.4.1.4"><p id="p491893752010">Provides basic information and feature updates of each Kunpeng TensorFlow release.</p></td>
-</tr>
-<tr id="row179181137112015">
-<td class="cellrowborder" valign="top" width="17.64176417641764%" headers="mcps1.1.4.1.2"><p id="p2091893722011"><a href="./docs/en/Tensorflow_V2.15.0/feature_introduction.md">Feature Introduction</a></p></td>
-<td class="cellrowborder" valign="top" width="17.64176417641764%" headers="mcps1.1.4.1.3"><p id="p2091893722011"><a href="./docs/en/Tensorflow_V2.20.0/feature_introduction.md">Feature Introduction</a></p></td>
-<td class="cellrowborder" valign="top" width="72.57725772577258%" headers="mcps1.1.4.1.4"><p id="p491893752010">Describes the Kunpeng TensorFlow features.</p></td>
-</tr>
-<tr id="row939116371143">
-<td class="cellrowborder" valign="top" width="17.64176417641764%" headers="mcps1.1.4.1.2"><p id="p03913372046"><a href="./docs/en/Tensorflow_V2.15.0/quick_start.md">Quick Start</a></p></td>
-<td class="cellrowborder" valign="top" width="17.64176417641764%" headers="mcps1.1.4.1.3"><p id="p03913372046"><a href="./docs/en/Tensorflow_V2.20.0/quick_start.md">Quick Start</a></p></td>
-<td class="cellrowborder" valign="top" width="72.57725772577258%" headers="mcps1.1.4.1.4"><p id="p1139217371746">Provides guidance for getting started with Kunpeng TensorFlow.</p></td>
-</tr>
-<tr id="row2918153732017">
-<td class="cellrowborder" valign="top" width="17.64176417641764%" headers="mcps1.1.4.1.2"><p id="p17918337172020"><a href="./docs/en/Tensorflow_V2.15.0/installation_guide.md">Installation Guide</a></p></td>
-<td class="cellrowborder" valign="top" width="17.64176417641764%" headers="mcps1.1.4.1.3"><p id="p17918337172020"><a href="./docs/en/Tensorflow_V2.20.0/installation_guide.md">Installation Guide</a></p></td>
-<td class="cellrowborder" valign="top" width="72.57725772577258%" headers="mcps1.1.4.1.4"><p id="p15918183742018">Describes how to compile and install Kunpeng TensorFlow.</p></td>
-</tr>
-<tr id="row2918153732017">
-<td class="cellrowborder" valign="top" width="17.64176417641764%" headers="mcps1.1.4.1.2"><p id="p17918337172020"><a href="./docs/en/Tensorflow_V2.15.0/api_reference.md">API Reference</a></p></td>
-<td class="cellrowborder" valign="top" width="17.64176417641764%" headers="mcps1.1.4.1.3"><p id="p17918337172020"><a href="./docs/en/Tensorflow_V2.20.0/api_reference.md">API Reference</a></p></td>
-<td class="cellrowborder" valign="top" width="72.57725772577258%" headers="mcps1.1.4.1.4"><p id="p15918183742018">Describes how to use Kunpeng TensorFlow APIs.</p></td>
-</tr>
-</tbody>
-</table>
+| TensorFlow V2.15.0 Learning Resource | TensorFlow V2.20.0 Learning Resource | Description |
+| --- | --- | --- |
+| [Release Notes](./docs/en/Tensorflow_V2.15.0/release_notes.md) | [Release Notes](./docs/en/Tensorflow_V2.20.0/release_notes.md) | Provides basic information and feature updates of each Kunpeng TensorFlow release. |
+| [Feature Introduction](./docs/en/Tensorflow_V2.15.0/feature_introduction.md) | [Feature Introduction](./docs/en/Tensorflow_V2.20.0/feature_introduction.md) | Describes the Kunpeng TensorFlow features. |
+| [Quick Start](./docs/en/Tensorflow_V2.15.0/quick_start.md) | [Quick Start](./docs/en/Tensorflow_V2.20.0/quick_start.md) | Provides guidance for getting started with Kunpeng TensorFlow. |
+| [Installation Guide](./docs/en/Tensorflow_V2.15.0/installation_guide.md) | [Installation Guide](./docs/en/Tensorflow_V2.20.0/installation_guide.md) | Describes how to compile and install Kunpeng TensorFlow. |
+| [API Reference](./docs/en/Tensorflow_V2.15.0/api_reference.md) | [API Reference](./docs/en/Tensorflow_V2.20.0/api_reference.md) | Describes how to use Kunpeng TensorFlow APIs. |
 
 ## Disclaimer
 

@@ -1,6 +1,6 @@
 # Feature Introduction
 
-<!-- md-trans-meta sourceCommit=5304d8020211b4715dabef7af6cb1c8f8366924b translatedAt=2026-11-12T10:56:11.517Z pushedAt=2026-11-12T12:06:07.729Z -->
+<!-- md-trans-meta sourceCommit=b8eec6cd7560e121c73da4928b2b64ce4bc97e2b translatedAt=2026-11-26T06:48:54.835Z pushedAt=2026-11-26T08:29:14.144Z -->
 
 This document describes the Kunpeng BoostKit TensorFlow inference optimization features, covering KDNN thread passthrough, SparseMatmul multi-threading optimization, the EmbeddingTableLookup operator, ANNC static graph fusion, ANNC graph compilation optimization, and TF Serving thread scheduling optimization. It is intended for users who need to improve TensorFlow inference throughput and reduce inference latency.
 
@@ -20,7 +20,7 @@ The software architecture of KDNN integrated with TensorFlow is shown in [Figure
 
 **Figure 1**  Software architecture of KDNN integrated with TensorFlow<a id="fig4919356464"></a>
 
-![Software architecture of KDNN integrated with TensorFlow, showing how the Kernels implementation layer dispatches operators to the KDNN backend through the dispatch component and how computation tasks are submitted to the framework thread pool](figures/software-architecture-of-kdnn-integrated-with-tensorflow.png)
+![Software architecture of KDNN integrated with TensorFlow](figures/software-architecture-of-kdnn-integrated-with-tensorflow.png "Software architecture of KDNN integrated with TensorFlow")
 
 ### Specifications
 
@@ -32,81 +32,15 @@ The constraints of operators that support the KDNN thread passthrough feature ar
 
 <a id="table8731173784819"></a>
 
-<table><thead align="left"><tr id="row573183720488"><th class="cellrowborder" colspan="2" valign="top" id="mcps1.2.9.1.1"><p id="p06021725181316"><a name="p06021725181316"></a><a name="p06021725181316"></a>Operator Name</p>
-</th>
-<th class="cellrowborder" colspan="4" valign="top" id="mcps1.2.9.1.2"><p id="p106022025191315"><a name="p106022025191315"></a><a name="p106022025191315"></a>Data Type Constraint</p>
-</th>
-<th class="cellrowborder" valign="top" id="mcps1.2.9.1.3"><p id="p16011255131"><a name="p16011255131"></a><a name="p16011255131"></a>Dimension Constraint</p>
-</th>
-<th class="cellrowborder" valign="top" id="mcps1.2.9.1.4"><p id="p55991325131312"><a name="p55991325131312"></a><a name="p55991325131312"></a>Other Constraints</p>
-</th>
-</tr>
-</thead>
-<tbody><tr id="row273812420184"><td class="cellrowborder" colspan="2" valign="top" headers="mcps1.2.9.1.1 "><p id="p1902143641316"><a name="p1902143641316"></a><a name="p1902143641316"></a>ConcatV2</p>
-</td>
-<td class="cellrowborder" colspan="4" valign="top" headers="mcps1.2.9.1.2 "><p id="p89021636161316"><a name="p89021636161316"></a><a name="p89021636161316"></a>fp32, fp16, bf16, int32, int8, or uint8</p>
-</td>
-<td class="cellrowborder" valign="top" headers="mcps1.2.9.1.3 "><p id="p109011236121313"><a name="p109011236121313"></a><a name="p109011236121313"></a>None</p>
-</td>
-<td class="cellrowborder" valign="top" headers="mcps1.2.9.1.4 "><p id="p76311158114918"><a name="p76311158114918"></a><a name="p76311158114918"></a>None</p>
-</td>
-</tr>
-<tr id="row19133202192018"><td class="cellrowborder" colspan="2" valign="top" headers="mcps1.2.9.1.1 "><p id="p1033714554132"><a name="p1033714554132"></a><a name="p1033714554132"></a>BatchMatMul</p>
-</td>
-<td class="cellrowborder" colspan="4" valign="top" headers="mcps1.2.9.1.2 "><p id="p15337165511132"><a name="p15337165511132"></a><a name="p15337165511132"></a>fp32</p>
-</td>
-<td class="cellrowborder" valign="top" headers="mcps1.2.9.1.3 "><p id="p1833785511316"><a name="p1833785511316"></a><a name="p1833785511316"></a><span>2D-5D</span></p>
-</td>
-<td class="cellrowborder" valign="top" headers="mcps1.2.9.1.4 "><p id="p26461358164910"><a name="p26461358164910"></a><a name="p26461358164910"></a>None</p>
-</td>
-</tr>
-<tr id="row1663113411277"><td class="cellrowborder" colspan="2" valign="top" headers="mcps1.2.9.1.1 "><p id="p1663113411277"><a name="p1663113411277"></a><a name="p1663113411277"></a>SparseMatmul</p>
-</td>
-<td class="cellrowborder" colspan="4" valign="top" headers="mcps1.2.9.1.2 "><p id="p563113411727"><a name="p563113411727"></a><a name="p563113411727"></a>fp32</p>
-</td>
-<td class="cellrowborder" valign="top" headers="mcps1.2.9.1.3 "><p id="p126311341327"><a name="p126311341327"></a><a name="p126311341327"></a>2D</p>
-</td>
-<td class="cellrowborder" valign="top" headers="mcps1.2.9.1.4 "><p id="p963193412714"><a name="p963193412714"></a><a name="p963193412714"></a>The number of columns in the output matrix is not less than 32.</p>
-</td>
-</tr>
-<tr id="row171941117162015"><td class="cellrowborder" colspan="2" valign="top" headers="mcps1.2.9.1.1 "><p id="p5431181116145"><a name="p5431181116145"></a><a name="p5431181116145"></a>Einsum</p>
-</td>
-<td class="cellrowborder" colspan="4" valign="top" headers="mcps1.2.9.1.2 "><p id="p1943016119149"><a name="p1943016119149"></a><a name="p1943016119149"></a>fp32</p>
-</td>
-<td class="cellrowborder" valign="top" headers="mcps1.2.9.1.3 "><p id="p1043051115143"><a name="p1043051115143"></a><a name="p1043051115143"></a>None</p>
-</td>
-<td class="cellrowborder" valign="top" headers="mcps1.2.9.1.4 "><p id="p3659558154917"><a name="p3659558154917"></a><a name="p3659558154917"></a>None</p>
-</td>
-</tr>
-<tr id="row4303415132016"><td class="cellrowborder" colspan="2" valign="top" headers="mcps1.2.9.1.1 "><p id="p5429101117142"><a name="p5429101117142"></a><a name="p5429101117142"></a>Sigmoid</p>
-</td>
-<td class="cellrowborder" colspan="4" valign="top" headers="mcps1.2.9.1.2 "><p id="p84291211151415"><a name="p84291211151415"></a><a name="p84291211151415"></a>fp32</p>
-</td>
-<td class="cellrowborder" valign="top" headers="mcps1.2.9.1.3 "><p id="p1342841171412"><a name="p1342841171412"></a><a name="p1342841171412"></a>Any non-empty dimension</p>
-</td>
-<td class="cellrowborder" valign="top" headers="mcps1.2.9.1.4 "><p id="p1260874031514"><a name="p1260874031514"></a><a name="p1260874031514"></a>None</p>
-</td>
-</tr>
-<tr id="row1235520136201"><td class="cellrowborder" colspan="2" valign="top" headers="mcps1.2.9.1.1 "><p id="p4427171131419"><a name="p4427171131419"></a><a name="p4427171131419"></a>FloorMod</p>
-</td>
-<td class="cellrowborder" colspan="4" valign="top" headers="mcps1.2.9.1.2 "><p id="p1042761151418"><a name="p1042761151418"></a><a name="p1042761151418"></a>int64 or fp32</p>
-</td>
-<td class="cellrowborder" valign="top" headers="mcps1.2.9.1.3 "><p id="p154271711181411"><a name="p154271711181411"></a><a name="p154271711181411"></a>Any non-empty dimension</p>
-</td>
-<td class="cellrowborder" valign="top" headers="mcps1.2.9.1.4 "><p id="p74261611151414"><a name="p74261611151414"></a><a name="p74261611151414"></a>None</p>
-</td>
-</tr>
-<tr id="row204255116209"><td class="cellrowborder" colspan="2" valign="top" headers="mcps1.2.9.1.1 "><p id="p16426141116147"><a name="p16426141116147"></a><a name="p16426141116147"></a>Softmax</p>
-</td>
-<td class="cellrowborder" colspan="4" valign="top" headers="mcps1.2.9.1.2 "><p id="p14425141171412"><a name="p14425141171412"></a><a name="p14425141171412"></a>fp32</p>
-</td>
-<td class="cellrowborder" valign="top" headers="mcps1.2.9.1.3 "><p id="p9425101111146"><a name="p9425101111146"></a><a name="p9425101111146"></a>2D</p>
-</td>
-<td class="cellrowborder" valign="top" headers="mcps1.2.9.1.4 "><p id="p144231611121419"><a name="p144231611121419"></a><a name="p144231611121419"></a>Only softmax operations along the second dimension (row) are supported.</p>
-</td>
-</tr>
-</tbody>
-</table>
+| Operator Name | Data Type Constraint | Dimension Constraint | Other Constraints |
+| --- | --- | --- | --- |
+| ConcatV2 | fp32, fp16, bf16, int32, int8, or uint8 | None | None |
+| BatchMatMul | fp32 | 2D-5D | None |
+| SparseMatmul | fp32 | 2D | The number of columns in the output matrix is not less than 32. |
+| Einsum | fp32 | None | None |
+| Sigmoid | fp32 | Any non-empty dimension | None |
+| FloorMod | int64 or fp32 | Any non-empty dimension | None |
+| Softmax | fp32 | 2D | Only softmax operations along the second dimension (row) are supported. |
 
 ### Application Scenarios
 
@@ -116,17 +50,17 @@ The TensorFlow KDNN thread passthrough optimization feature is primarily used in
 
 This section describes the optimization feature of KDNN thread passthrough to help users better utilize it.
 
-**Figure 2**  OMP parallelism<a id="omp-parallel"></a>
+**Figure 2**  OMP parallelism<a name="fig19954351104320"></a><a id="omp-parallel"></a>
 
-![Thread creation of the OMP version of KDNN, where each operator creates N OMP threads and the thread count inflates to M×N when M kernels run concurrently](figures/omp-parallelism.png)
+![OMP parallelism](figures/omp-parallelism.png "OMP parallelism")
 
 As shown in [**Figure 2**](#omp-parallel), in the OMP version of KDNN, each operator creates *N* OMP threads for computation, and *M* concurrent kernels create `M × N` OMP threads.
 
-**Figure 3** Passthrough to the threadpool<a id="fig1203165984517"></a>
+**Figure 3** Passthrough to the threadpool<a name="fig1203165984517"></a><a id="passthrough-to-the-threadpool"></a>
 
-![Thread passthrough mode of KDNN reusing the framework thread pool, where computation tasks are submitted to the framework thread pool for unified scheduling and the thread count does not inflate with kernel concurrency](figures/passthrough-to-the-threadpool.png)
+![Passthrough to the threadpool](figures/passthrough-to-the-threadpool.png "Passthrough to the threadpool")
 
-As shown in [**Figure 3**](#fig1203165984517), when thread passthrough is enabled, the framework thread pool is reused. KDNN submits computation tasks to the framework thread pool for unified scheduling, which reduces thread creation overhead and avoids the problem of thread count explosion.
+As shown in [**Figure 3**](#passthrough-to-the-threadpool), when thread passthrough is enabled, the framework thread pool is reused. KDNN submits computation tasks to the framework thread pool for unified scheduling, which reduces thread creation overhead and avoids the problem of thread count explosion.
 
 ## SparseMatmul Multi-threading Optimization
 
@@ -197,25 +131,25 @@ After loading is complete, the resource table is internally stored in a bucketed
 
 ### Example Description
 
-1. Assume the following content is constructed:
+Assume the following content is constructed:
 
-   - key `101` -> `(0, 1.0)`, `(2, 3.0)`
-   - key `202` -> `(1, 2.5)`
+- key `101` -> `(0, 1.0)`, `(2, 3.0)`
+- key `202` -> `(1, 2.5)`
 
-2. Use the following input for lookup:
+Use the following input for lookup:
 
-   ```python
-   keys = [101, 202, 999]  
-   emb_dim = 4
-   ```
+```python
+keys = [101, 202, 999]  
+emb_dim = 4
+```
 
-   The output result is:
+The output result is:
 
-   ```output
-   indices = [[0, 0], [0, 2], [1, 1]]
-   values = [1.0, 3.0, 2.5]
-   dense_shape = [3, 4]  
-   ```
+```python
+indices = [[0, 0], [0, 2], [1, 1]]
+values = [1.0, 3.0, 2.5]
+dense_shape = [3, 4]  
+```
 
 ### Arm Optimization Design
 
@@ -234,7 +168,7 @@ On the Arm64 platform, the EmbeddingTableLookup operator has been optimized in t
 **Eliminating Intermediate Vector Buffering for Direct Tensor Writes**
 
 - The original method first accumulates results into an intermediate vector, and then copies them to the output tensor.
-- The optimization implementation first calculates the total size, directly allocates the output tensor, and then writes the results straight into it, cutting down on extra memory copy overhead.
+- The optimized implementation first calculates the total size, directly allocates the output tensor, and then writes the results straight into it, cutting down on extra memory copy overhead.
 
 ## TensorFlow ANNC Static Graph Fusion
 
@@ -255,15 +189,15 @@ To improve TensorFlow inference performance, Kunpeng BoostKit proposes a TensorF
 - KPFusedSparseSelect
 
 The ANNC static graph fusion feature switch is integrated into TensorFlow via a code patch, added on top of TensorFlow v2.15.
-When the ANNC static graph fusion feature is enabled, if a computational graph subgraph conforms to a specific structure and its inputs and outputs satisfy the constraints, the eligible subgraph will be replaced with the corresponding Custom Operator during the Graph Optimization phase.
+When the ANNC static graph fusion feature is enabled, if a subgraph of the computational graph conforms to a specific structure and its inputs and outputs satisfy the constraints, the eligible subgraph will be replaced with the corresponding custom operator during the graph optimization phase.
 
 ### Software Architecture
 
-The software architecture of the ANNC static graph fusion is shown in [Figure 4](#fig4919356463).
+The software architecture of ANNC static graph fusion is shown in [Figure 4](#fig4919356463).
 
-**Figure 4**  Software architecture of the ANNC static graph fusion<a id="fig4919356463"></a>
+**Figure 4**  Software architecture of ANNC static graph fusion<a id="fig4919356463"></a>
 
-![Software architecture of the ANNC static graph fusion, showing where the matching subgraph is replaced with the Kunpeng custom operator by the remapper mechanism during graph optimization](figures/software-architecture-of-the-annc-static-graph-fusion.png)
+![Software architecture of ANNC static graph fusion](figures/software-architecture-of-the-annc-static-graph-fusion.png "Software architecture of ANNC static graph fusion")
 
 ### Specifications
 
@@ -271,9 +205,9 @@ This section describes the currently supported custom operators and their usage 
 
 #### KPFusedEmbeddingActionIdGather
 
-**Open-source subgraph structure**
+**Open-Source Subgraph Structure**
 
-![Open-source subgraph structure of the KPFusedEmbeddingActionIdGather operator, marking the original operators participating in the fusion and the connectivity of its five inputs and one output](figures/1KPFusedEmbeddingActionIdGather.png)
+![KPFusedEmbeddingActionIdGather](figures/1KPFusedEmbeddingActionIdGather.png "Open-source operator subgraph of KPFusedEmbeddingActionIdGather")
 
 **Input/Output Constraints**
 
@@ -291,9 +225,9 @@ This section describes the currently supported custom operators and their usage 
 
 #### KPFusedGather
 
-**Open-source subgraph structure**
+**Open-Source Subgraph Structure**
 
-![Open-source subgraph structure of the KPFusedGather operator, showing the original TensorFlow subgraph node connections and three inputs before being replaced by the custom Gather operator](figures/2KPFusedGather.png)
+![KPFusedGather](figures/2KPFusedGather.png "Open-source operator subgraph of KPFusedGather")
 
 **Input/Output Constraints**
 
@@ -311,9 +245,9 @@ This section describes the currently supported custom operators and their usage 
 
 #### KPFusedEmbeddingPadding
 
-**Open-source subgraph structure**
+**Open-Source Subgraph Structure**
 
-![Open-source subgraph structure of the KPFusedEmbeddingPadding operator, showing the combination order of padding-related operators in the original graph and the connectivity of its five inputs and two outputs](figures/3KPFusedEmbeddingPadding.png)
+![KPFusedEmbeddingPadding](figures/3KPFusedEmbeddingPadding.png "Open-source operator subgraph of KPFusedEmbeddingPadding")
 
 **Input/Output Constraints**
 
@@ -332,9 +266,9 @@ This section describes the currently supported custom operators and their usage 
 
 #### KPFusedEmbeddingPaddingFast
 
-**Open-source subgraph structure**
+**Open-Source Subgraph Structure**
 
-![Open-source subgraph structure of the KPFusedEmbeddingPaddingFast operator, showing the node combination different from the basic EmbeddingPadding subgraph and its two integer outputs](figures/4KPFusedEmbeddingPaddingFast.png)
+![KPFusedEmbeddingPaddingFast](figures/4KPFusedEmbeddingPaddingFast.png "Open-source operator subgraph of KPFusedEmbeddingPaddingFast")
 
 **Input/Output Constraints**
 
@@ -353,9 +287,9 @@ This section describes the currently supported custom operators and their usage 
 
 #### KPFusedSparseDynamicStitch
 
-**Open-source subgraph structure**
+**Open-Source Subgraph Structure**
 
-![Open-source subgraph structure of the KPFusedSparseDynamicStitch operator, showing the input node relationships between the index tensors and data tensors before sparse tensor stitching](figures/5KPFusedSparseDynamicStitch.png)
+![KPFusedSparseDynamicStitch](figures/5KPFusedSparseDynamicStitch.png "Open-source operator subgraph of KPFusedSparseDynamicStitch")
 
 **Input/Output Constraints**
 
@@ -370,9 +304,9 @@ This section describes the currently supported custom operators and their usage 
 
 #### KPFusedSparseReshape
 
-**Open-source subgraph structure**
+**Open-Source Subgraph Structure**
 
-![Open-source subgraph structure of the KPFusedSparseReshape operator, showing the four input connections between the shape tensor and index tensor before and after sparse tensor reshape](figures/6KPFusedSparseReshape.png)
+![KPFusedSparseReshape](figures/6KPFusedSparseReshape.png "Open-source operator subgraph of KPFusedSparseReshape")
 
 **Input/Output Constraints**
 
@@ -390,9 +324,9 @@ This section describes the currently supported custom operators and their usage 
 
 #### KPFusedSparseSegmentReduce
 
-**Open-source subgraph structure**
+**Open-Source Subgraph Structure**
 
-![Open-source subgraph structure of the KPFusedSparseSegmentReduce operator, showing the original operator combination of the sparse segment reduction, its segment index inputs, and two outputs](figures/7KPFusedSparseSegmentReduce.png)
+![KPFusedSparseSegmentReduce](figures/7KPFusedSparseSegmentReduce.png "Open-source operator subgraph of KPFusedSparseSegmentReduce")
 
 **Input/Output Constraints**
 
@@ -411,9 +345,9 @@ This section describes the currently supported custom operators and their usage 
 
 #### KPFusedSparseSegmentReduceNonzero
 
-**Open-source subgraph structure**
+**Open-Source Subgraph Structure**
 
-![Open-source subgraph structure of the KPFusedSparseSegmentReduceNonzero operator, showing the original node combination of the non-zero segment reduction, four inputs, and three outputs](figures/8KPFusedSparseSegmentReduceNonzero.png)
+![KPFusedSparseSegmentReduceNonzero](figures/8KPFusedSparseSegmentReduceNonzero.png "Open-source operator subgraph of KPFusedSparseSegmentReduceNonzero")
 
 **Input/Output Constraints**
 
@@ -432,9 +366,9 @@ This section describes the currently supported custom operators and their usage 
 
 #### KPFusedSparseSelect
 
-**Open-source subgraph structure**
+**Open-Source Subgraph Structure**
 
-![Open-source subgraph structure of the KPFusedSparseSelect operator, showing the original node combination of selecting sparse segments by condition and its four scalar inputs](figures/9KPFusedSparseSelect.png)
+![KPFusedSparseSelect](figures/9KPFusedSparseSelect.png "Open-source operator subgraph of KPFusedSparseSelect")
 
 **Input/Output Constraints**
 
@@ -469,7 +403,7 @@ After ANNC static graph fusion is enabled, subgraphs meeting the requirements ar
 
 **Figure 5** Operator fusion principle<a name="fig4919356474"></a>
 
-![ANNC static graph fusion principle, where a subgraph matching the characteristics is replaced as a whole with a single custom operator during graph optimization to eliminate intermediate memory overhead](figures/operator-fusion-principle.png)
+![ANNC static graph fusion principle](figures/operator-fusion-principle.png "ANNC static graph fusion principle")
 
 ## TensorFlow ANNC Graph Compilation Optimization Feature (Legacy)
 
@@ -495,61 +429,24 @@ To improve the inference performance of TensorFlow Serving (hereinafter referred
 
 [**Figure 6**](#tf-serving-software-architecture) shows the TF Serving software architecture. [**Table 1**](#tf-serving-software-component-functions) describes the functions of each component.
 
-**Figure 6** TF Serving software architecture<a id="tf-serving-software-architecture"></a>
+**Figure 6** TF Serving software architecture<a name="fig2460131971612"></a><a id="tf-serving-software-architecture"></a>
 
 ![TF Serving software architecture](figures/tf-serving-software-architecture.png "TF Serving software architecture")
 
 **Table 1** TF Serving software component functions<a id="tf-serving-software-component-functions"></a>
 
 <a name="table17527817415"></a>
-<table><thead align="left"><tr id="row13527611645"><th class="cellrowborder" valign="top" width="20%" id="mcps1.2.3.1.1"><p id="p1452751848"><a name="p1452751848"></a><a name="p1452751848"></a>Component Name</p>
-</th>
-<th class="cellrowborder" valign="top" width="80%" id="mcps1.2.3.1.2"><p id="p3527312418"><a name="p3527312418"></a><a name="p3527312418"></a>Description</p>
-</th>
-</tr>
-</thead>
-<tbody><tr id="row9527411342"><td class="cellrowborder" valign="top" width="20%" headers="mcps1.2.3.1.1 "><p id="p652710118414"><a name="p652710118414"></a><a name="p652710118414"></a>TF Serving</p>
-</td>
-<td class="cellrowborder" valign="top" width="80%" headers="mcps1.2.3.1.2 "><p id="p12527316419"><a name="p12527316419"></a><a name="p12527316419"></a>A high-performance inference server designed specifically for TensorFlow model deployment.</p>
-</td>
-</tr>
-<tr id="row890710021716"><td class="cellrowborder" valign="top" width="20%" headers="mcps1.2.3.1.1 "><p id="p175272111416"><a name="p175272111416"></a><a name="p175272111416"></a>SavedModel</p>
-</td>
-<td class="cellrowborder" valign="top" width="80%" headers="mcps1.2.3.1.2 "><p id="p185271018417"><a name="p185271018417"></a><a name="p185271018417"></a>A standardized model saving format provided by TensorFlow, which allows trained models to be imported, inferred, and retrained in different TensorFlow environments.</p>
-</td>
-</tr>
-<tr id="row552715117416"><td class="cellrowborder" valign="top" width="20%" headers="mcps1.2.3.1.1 "><p id="p060405316012"><a name="p060405316012"></a><a name="p060405316012"></a>Graph Fusion</p>
-</td>
-<td class="cellrowborder" valign="top" width="80%" headers="mcps1.2.3.1.2 "><p id="p1860416535018"><a name="p1860416535018"></a><a name="p1860416535018"></a>ANNC graph fusion module.</p>
-</td>
-</tr>
-<tr id="row1552751643"><td class="cellrowborder" valign="top" width="20%" headers="mcps1.2.3.1.1 "><p id="p652710113419"><a name="p652710113419"></a><a name="p652710113419"></a>TensorFlow</p>
-</td>
-<td class="cellrowborder" valign="top" width="80%" headers="mcps1.2.3.1.2 "><p id="p3527201147"><a name="p3527201147"></a><a name="p3527201147"></a>An open-source machine learning framework primarily used for training and inference of deep learning models.</p>
-</td>
-</tr>
-<tr id="row1145126151312"><td class="cellrowborder" valign="top" width="20%" headers="mcps1.2.3.1.1 "><p id="p134819201318"><a name="p134819201318"></a><a name="p134819201318"></a>ANNC</p>
-</td>
-<td class="cellrowborder" valign="top" width="80%" headers="mcps1.2.3.1.2 "><p id="p183481199139"><a name="p183481199139"></a><a name="p183481199139"></a>An AI compiler optimized for machine learning models, capable of compiling models into high-performance executable code.</p>
-</td>
-</tr>
-<tr id="row53481395136"><td class="cellrowborder" valign="top" width="20%" headers="mcps1.2.3.1.1 "><p id="p117197117117"><a name="p117197117117"></a><a name="p117197117117"></a>XLA Extension</p>
-</td>
-<td class="cellrowborder" valign="top" width="80%" headers="mcps1.2.3.1.2 "><p id="p3719131119116"><a name="p3719131119116"></a><a name="p3719131119116"></a>ANNC's XLA-based extension component.</p>
-</td>
-</tr>
-<tr id="row512919311905"><td class="cellrowborder" valign="top" width="20%" headers="mcps1.2.3.1.1 "><p id="p134526191311"><a name="p134526191311"></a><a name="p134526191311"></a>XLA</p>
-</td>
-<td class="cellrowborder" valign="top" width="80%" headers="mcps1.2.3.1.2 "><p id="p204518611318"><a name="p204518611318"></a><a name="p204518611318"></a><span>An open-source machine learning compiler</span>.</p>
-</td>
-</tr>
-<tr id="row116041953806"><td class="cellrowborder" valign="top" width="20%" headers="mcps1.2.3.1.1 "><p id="p161299311305"><a name="p161299311305"></a><a name="p161299311305"></a>Kernels</p>
-</td>
-<td class="cellrowborder" valign="top" width="80%" headers="mcps1.2.3.1.2 "><p id="p2129143115012"><a name="p2129143115012"></a><a name="p2129143115012"></a>TensorFlow operator implementation.</p>
-</td>
-</tr>
-</tbody>
-</table>
+
+| Component Name | Description |
+| --- | --- |
+| TF Serving | A high-performance inference server designed specifically for TensorFlow model deployment. |
+| SavedModel | A standardized model saving format provided by TensorFlow, which allows trained models to be imported, inferred, and retrained in different TensorFlow environments. |
+| Graph Fusion | ANNC graph fusion module. |
+| TensorFlow | An open-source machine learning framework primarily used for training and inference of deep learning models. |
+| ANNC | An AI compiler optimized for machine learning models, capable of compiling models into high-performance executable code. |
+| XLA Extension | ANNC's XLA-based extension component. |
+| XLA | An open-source machine learning compiler. |
+| Kernels | TensorFlow operator implementation. |
 
 ### Application Scenarios
 
@@ -563,17 +460,17 @@ This section describes the TensorFlow/XLA optimization features to help users be
 
 Some subgraphs in TensorFlow models contain redundant computations. By identifying specific graph patterns, you can fuse multiple operators in the subgraphs into one fused operator. This avoids extra work, optimizes memory access, and improves model inference performance. For details, see [**Figure 7** TensorFlow graph fusion](#tensorflow-graph-fusion). This function enables graph fusion and rewriting at the TensorFlow model level on the frontend, and supports manual creation of custom fused operators on the backend.
 
-**Figure 7** TensorFlow graph fusion<a id="tensorflow-graph-fusion"></a>
+**Figure 7** TensorFlow graph fusion<a name="fig836316691915"></a><a id="tensorflow-graph-fusion"></a>
 
-![TensorFlow graph fusion, comparing multiple redundant operator subgraphs before fusion with a single fused operator after fusion](figures/tensorflow-graph-fusion.png)
+![TensorFlow graph fusion](figures/tensorflow-graph-fusion.png "TensorFlow graph fusion")
 
 **XLA Graph Fusion**
 
-XLA provides multiple hardware-agnostic graph fusion optimization policies. However, the resulting cluster (including the fused parts) may still contain redundant computations. For example, sub-expressions are repeated or can be merged across different fusion operations. As shown by the F1 operations in [**Figure 8** XLA graph fusion](#xla-graph-fusion), this function aims to identify redundant computations after fusion, and eliminates redundant computations through pre-fusion policies, such as the fusion of the F4, F5, and F6 operations in [**Figure 8** XLA graph fusion](#xla-graph-fusion), to further improve the model inference efficiency.
+XLA provides multiple hardware-agnostic graph fusion optimization policies. However, the resulting cluster (including the fused parts) may still contain redundant computations. For example, sub-expressions are repeated or can be merged across different fusion operations. As shown in [**Figure 8** XLA graph fusion](#xla-graph-fusion), this function aims to identify redundant computations after fusion, such as the F1 operations in the figure, and eliminates redundant computations through pre-fusion policies, such as the fusion of the F4, F5, and F6 operations in the figure, to further improve the model inference efficiency.
 
 **Figure 8** XLA graph fusion<a name="fig5154159193015"></a><a id="xla-graph-fusion"></a>
 
-![XLA graph fusion, showing the F1 operations with redundant computations in the post-fusion cluster and the pre-fusion elimination of redundancy in the F4, F5, and F6 operations](figures/xla-graph-fusion.png "XLA graph fusion diagram")
+![XLA graph fusion](figures/xla-graph-fusion.png "XLA graph fusion")
 
 **Operator Optimization**
 
@@ -585,13 +482,13 @@ This function focuses on optimizing the packing overhead of constant operands in
 
 **Figure 9** Data packing<a name="fig836316691916"></a><a id="data-packing"></a>
 
-![Workflow without constant folding, where the runtime packs and rearranges constant operand data to meet hardware memory access alignment and cache locality](figures/data-packing.png)
+![Data packing](figures/data-packing.png "Data packing")
 
 **Figure 10** Constant folding workflow<a name="fig836316691917"></a><a id="constant-folding-workflow"></a>
 
-![Workflow with constant folding enabled, where the packing of constant operands is moved to compile time, and the offline packing tool and repack-free backend eliminate the runtime packing overhead](figures/constant-folding-workflow.png)
+![Constant folding workflow](figures/constant-folding-workflow.png "Constant folding workflow")
 
-For details about function configuration, see <a href="./quick_start.md">*Quick Start*</a>.
+For details about function configuration, see <a href="./quick_start.md">Quick Start</a>.
 
 ## TensorFlow Serving Thread Scheduling Optimization Feature (Legacy)
 
@@ -602,7 +499,7 @@ For details about function configuration, see <a href="./quick_start.md">*Quick 
 
 This section describes the basic concepts and implementation principles of the thread scheduling optimization feature for TensorFlow Serving.
 
-Kunpeng BoostKit developed a thread scheduling optimization solution to enhance TF Serving inference performance. TensorFlow employs inter-operator thread pools to parallelize independent operators, this approach can lead to task contention in high-concurrency scenarios when multiple sessions share the same thread pool, substantially degrading computational efficiency for entire graphs. Kunpeng BoostKit's solution addresses this limitation through refined operator scheduling algorithms and advanced thread management optimizations, delivering significant throughput improvements for concurrent model inference.
+Kunpeng BoostKit developed a thread scheduling optimization solution to enhance TF Serving inference performance. TensorFlow employs inter-operator thread pools to parallelize independent operators; this approach can lead to task contention in high-concurrency scenarios when multiple sessions share the same thread pool, substantially degrading computational efficiency for entire graphs. Kunpeng BoostKit's solution addresses this limitation through refined operator scheduling algorithms and advanced thread management optimizations, delivering significant throughput improvements for concurrent model inference.
 
 Implemented as patches integrated into openEuler's `sra_tensorflow_adapter` repository, these optimizations introduce two new configuration parameters for TF Serving/TensorFlow v2.15:
 
@@ -619,36 +516,19 @@ Implemented as patches integrated into openEuler's `sra_tensorflow_adapter` repo
 
 [**Figure 11**](#tf-serving-software-architecture-1) shows the TF Serving software architecture. [**Table 1**](#tf-serving-component-functions) describes the functions of each module.
 
-**Figure 11** TF Serving software architecture<a id="tf-serving-software-architecture-1"></a>
+**Figure 11** TF Serving software architecture<a name="fig9660112419318"></a><a id="tf-serving-software-architecture-1"></a>
 
 ![TF Serving Software Architecture 0](figures/tf-serving-software-architecture-0.png "TF-Serving-Software-Architecture-0")
 
 **Table 1** TF Serving component functions<a id="tf-serving-component-functions"></a>
 
 <a name="table17527817415"></a>
-<table><thead align="left"><tr id="row13527611645"><th class="cellrowborder" valign="top" width="23.02%" id="mcps1.2.3.1.1"><p id="p1452751848"><a name="p1452751848"></a><a name="p1452751848"></a>Module Name</p>
-</th>
-<th class="cellrowborder" valign="top" width="76.98%" id="mcps1.2.3.1.2"><p id="p3527312418"><a name="p3527312418"></a><a name="p3527312418"></a>Description</p>
-</th>
-</tr>
-</thead>
-<tbody><tr id="row9527411342"><td class="cellrowborder" valign="top" width="23.02%" headers="mcps1.2.3.1.1 "><p id="p652710118414"><a name="p652710118414"></a><a name="p652710118414"></a>TF Serving</p>
-</td>
-<td class="cellrowborder" valign="top" width="76.98%" headers="mcps1.2.3.1.2 "><p id="p12527316419"><a name="p12527316419"></a><a name="p12527316419"></a>A high-performance inference server designed specifically for TensorFlow model deployment.</p>
-</td>
-</tr>
-<tr id="row552715117416"><td class="cellrowborder" valign="top" width="23.02%" headers="mcps1.2.3.1.1 "><p id="p652710113419"><a name="p652710113419"></a><a name="p652710113419"></a>TensorFlow</p>
-</td>
-<td class="cellrowborder" valign="top" width="76.98%" headers="mcps1.2.3.1.2 "><p id="p3527201147"><a name="p3527201147"></a><a name="p3527201147"></a>An open-source machine learning framework primarily used for training and inference of deep learning models.</p>
-</td>
-</tr>
-<tr id="row1552751643"><td class="cellrowborder" valign="top" width="23.02%" headers="mcps1.2.3.1.1 "><p id="p175272111416"><a name="p175272111416"></a><a name="p175272111416"></a>SavedModel</p>
-</td>
-<td class="cellrowborder" valign="top" width="76.98%" headers="mcps1.2.3.1.2 "><p id="p185271018417"><a name="p185271018417"></a><a name="p185271018417"></a>A standardized model serialization format provided by TensorFlow, enabling trained models to be imported, inferred, and retrained across different TensorFlow environments.</p>
-</td>
-</tr>
-</tbody>
-</table>
+
+| Module Name | Description |
+| --- | --- |
+| TF Serving | A high-performance inference server designed specifically for TensorFlow model deployment. |
+| TensorFlow | An open-source machine learning framework primarily used for training and inference of deep learning models. |
+| SavedModel | A standardized model serialization format provided by TensorFlow, enabling trained models to be imported, inferred, and retrained across different TensorFlow environments. |
 
 ### Application Scenarios
 
@@ -685,15 +565,15 @@ XLA-enabled deployments create threads for XLA computation.
 
 **Figure 13** Inference request handling process<a name="fig1746025495015"></a><a id="inference-request-handling-process"></a>
 
-![TF Serving inference request handling process, where client requests are parsed by grpcpp_sync_ser threads and then executed in parallel layers by tf_Compute and Eigen threads](./figures/Inference-request-handing-process.png "Inference request handling process")
+![Inference request handling process](./figures/Inference-request-handing-process.png "Inference request handling process")
 
-Client inference requests are parsed by `grpcpp_sync_ser` threads before triggering session-based inference execution. Parallel operator processing occurs through `tf_Compute or host_executor` threads, with `tf_numa_-1_Eige` or `tf_XLAEigen` threads handling intra-operator parallel computing.
+Client inference requests are parsed by `grpcpp_sync_ser` threads before triggering session-based inference execution. Parallel operator processing occurs through `tf_Compute`/`host_executor` threads, with `tf_numa_-1_Eige`/`tf_XLAEigen` threads handling intra-operator parallel computing.
 
 Kunpeng BoostKit improves the operator scheduling algorithm and uses batch operator scheduling. [**Figure 14** Inference process after optimization](#inference-process-after-optimization) shows the overall inference process.
 
 **Figure 14** Inference process after optimization<a name="fig1321324116542"></a><a id="inference-process-after-optimization"></a>
 
-![Inference process after operator batch scheduling optimization, where operators run sequentially in tf_Compute threads and intra-operator parallel computing is disabled](figures/inference-process-after-optimization.png "Inference process after optimization")
+![Inference process after optimization](figures/inference-process-after-optimization.png "Inference process after optimization")
 
 Client inference requests are parsed by `grpcpp_sync_ser` threads before triggering session-based inference, with operators running sequentially in `tf_Compute` threads (disabling intra-operator parallelism).
 
@@ -711,4 +591,4 @@ For details about function configuration, see <a href="./quick_start.md">Quick S
 
 | Version | Date | Description |
 | ---- | ---- | ---- |
-| 01 | 2026-09-30 | This is the first official release. <ul><li>Added the introduction to the KDNN SparseMatmul multi-threading optimization feature.</li><li>Added the introduction of the kembedding operator library EmbeddingTableLookup operator feature.</li></ul> |
+| 01 | 2026-09-30 | This is the first official release. |
