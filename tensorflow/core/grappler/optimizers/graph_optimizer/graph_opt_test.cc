@@ -1154,7 +1154,10 @@ TEST_F(GraphOptTest, KPFusedEmbeddingPaddingCastZeroInputNoCrash) {
 }
 
 // Same cast guard as above, but for KPFusedEmbeddingPaddingFastRewriter, which
-// reaches the Cast through StridedSlice(Shape(Reshape(...))).
+// reaches the Cast through StridedSlice(Shape(Reshape(...))). Shape inference
+// runs on the intact graph so check_input_dims() passes, then cast's input is
+// stripped to prove the input_size guard is what prevents the out-of-bounds
+// access at cast->input(0).
 TEST_F(GraphOptTest, KPFusedEmbeddingPaddingFastCastZeroInputNoCrash) {
   setenv("ANNC_FUSED_EMD_PADDING_FAST", "1", 1);
 
@@ -1191,15 +1194,22 @@ TEST_F(GraphOptTest, KPFusedEmbeddingPaddingFastCastZeroInputNoCrash) {
 
   GraphDef graph;
   TF_ASSERT_OK(s.ToGraphDef(&graph));
+
+  GrapplerItem item;
+  item.graph = graph;
+  GraphProperties props(item);
+  TF_ASSERT_OK(props.InferStatically(
+      /*assume_valid_feeds=*/false,
+      /*aggressive_shape_inference=*/false,
+      /*include_input_tensor_values=*/true,
+      /*include_output_tensor_values=*/true));
+
   for (int i = 0; i < graph.node_size(); ++i) {
     if (graph.node(i).name() == "cast") {
       graph.mutable_node(i)->clear_input();
     }
   }
 
-  GrapplerItem item;
-  item.graph = graph;
-  GraphProperties props(item);
   const int node_count_before = graph.node_size();
   annc::run_graph_optimization(&graph, props);  // must not crash
   EXPECT_EQ(graph.node_size(), node_count_before);
@@ -1208,6 +1218,9 @@ TEST_F(GraphOptTest, KPFusedEmbeddingPaddingFastCastZeroInputNoCrash) {
 
 // A StridedSlice operand of the Gather pattern without inputs. The rewriter
 // used to dereference strided_slice->input(1) after checking only the op type.
+// Shape inference runs on the intact graph so check_input_dims() passes, then
+// the slice's inputs are stripped to prove the input_size guard is what
+// prevents the out-of-bounds access.
 TEST_F(GraphOptTest, KPFusedGatherStridedSliceZeroInputNoCrash) {
   setenv("ANNC_FUSED_GATHER", "1", 1);
 
@@ -1230,15 +1243,22 @@ TEST_F(GraphOptTest, KPFusedGatherStridedSliceZeroInputNoCrash) {
 
   GraphDef graph;
   TF_ASSERT_OK(s.ToGraphDef(&graph));
+
+  GrapplerItem item;
+  item.graph = graph;
+  GraphProperties props(item);
+  TF_ASSERT_OK(props.InferStatically(
+      /*assume_valid_feeds=*/false,
+      /*aggressive_shape_inference=*/false,
+      /*include_input_tensor_values=*/true,
+      /*include_output_tensor_values=*/true));
+
   for (int i = 0; i < graph.node_size(); ++i) {
     if (graph.node(i).name() == "slice") {
       graph.mutable_node(i)->clear_input();
     }
   }
 
-  GrapplerItem item;
-  item.graph = graph;
-  GraphProperties props(item);
   const int node_count_before = graph.node_size();
   annc::run_graph_optimization(&graph, props);  // must not crash
   EXPECT_EQ(graph.node_size(), node_count_before);
