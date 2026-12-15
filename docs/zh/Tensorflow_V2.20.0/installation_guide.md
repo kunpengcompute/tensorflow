@@ -30,11 +30,52 @@
 
 如果仅使用ANNC的KPFused CPU算子则为CPU构建，此时无需安装CUDA。
 
-TensorFlow V2.20.0使用官方指定的Bazel 7.4.1构建。Bazel安装方法请参见《TensorFlow移植指南》的“[安装Bazel](https://www.hikunpeng.com/document/detail/zh/SRA/ecosystemEnable/TensorFlow/kunpengtensorflow_02_0008.html)”章节。
+TensorFlow V2.20.0使用官方指定的Bazel 7.4.1构建。Bazel安装方法请参见“[Bazel安装指导](#bazel安装指导)”章节。
 
 >![表示说明的图片](public_sys-resources/icon-note.gif) **说明：**
 >
 >CUDA/CuDNN仅GPU算子需要，纯CPU构建可跳过“CUDA安装指导”章节，直接进入“准备TensorFlow源码”。
+
+### Bazel安装指导
+
+TensorFlow V2.20.0仅支持使用Bazel 7.4.1构建，其他版本可能导致编译失败。
+
+Bazel 7.4.1官方发布的独立二进制包已内置JDK 21（OpenJDK 21.0.4），Bazel自身运行及TensorFlow构建均使用该内置JDK，因此无需额外安装JDK 21，也未引入其他Java依赖。
+
+1. 下载Bazel 7.4.1安装包。
+
+   访问[Bazel 7.4.1发布页面](https://github.com/bazelbuild/bazel/releases/tag/7.4.1)，下载AArch64架构的安装包`bazel-7.4.1-linux-arm64`。
+
+   也可直接执行以下命令下载。
+
+   ```bash
+   wget https://github.com/bazelbuild/bazel/releases/download/7.4.1/bazel-7.4.1-linux-arm64
+   ```
+
+2. 安装Bazel。
+
+   ```bash
+   chmod +x bazel-7.4.1-linux-arm64
+   mv bazel-7.4.1-linux-arm64 /usr/local/bin/bazel
+   ```
+
+3. 验证安装。
+
+   ```bash
+   bazel --version
+   ```
+
+   回显如下信息时，表示Bazel 7.4.1安装成功。
+
+   ```output
+   bazel 7.4.1
+   ```
+
+>![表示说明的图片](public_sys-resources/icon-note.gif) **说明：**
+>
+>若系统中已安装其他版本的Bazel，需先执行`which bazel`确认命令指向`/usr/local/bin/bazel`，或将旧版本从`PATH`中移除，避免`./configure`及构建时调用到错误版本。
+>
+>Bazel默认使用内置JDK 21运行；TensorFlow源码`.bazelrc`中的`--java_runtime_version=remotejdk_21`为上游默认配置，只决定Java目标的运行时来源，与系统安装的JDK无关，构建pip包也不涉及Java目标，因此无需安装系统JDK，也无需设置`JAVA_HOME`。
 
 ### CUDA安装指导
 
@@ -144,7 +185,7 @@ TensorFlow V2.20.0使用官方指定的Bazel 7.4.1构建。Bazel安装方法请�
      --output-dir ../tensorflow-full-default
    ```
 
-   如需其他组合，只需修改`--feature-set`。输出目录包含官方TensorFlow `v2.20.0`完整源码、所选补丁。
+   如需其他组合，只需修改`--feature-set`。tensorflow-full-default表示输出的TensorFlow源码根目录，输出目录包含官方TensorFlow `v2.20.0`完整源码、所选补丁以及自动生成的`tensorflow/feature_copts.bzl`。
 
 ## 准备特性依赖
 

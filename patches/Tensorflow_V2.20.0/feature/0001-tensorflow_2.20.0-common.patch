@@ -34,6 +34,179 @@ index 3287d52aedb292d9a03d138215a7b99f859f7e58..c93a42b1ed51a6c6199baa9e40d0f818
 +coverage_test_results
 +test_tmp
 \ No newline at end of file
+diff --git a/BUILD b/BUILD
+index fdf3249ad82398652bf7c11147ba62a9eb6dd26b..ecd76abc613961d99619a5db30bc559c5b96b482 100644
+--- a/BUILD
++++ b/BUILD
+@@ -1,3 +1,18 @@
++# Licensed to the Apache Software Foundation (ASF) under one or more
++# contributor license agreements.  See the NOTICE file distributed with
++# this work for additional information regarding copyright ownership.
++# The ASF licenses this file to You under the Apache License, Version 2.0
++# (the "License"); you may not use this file except in compliance with
++# the License.  You may obtain a copy of the License at
++#
++#    http://www.apache.org/licenses/LICENSE-2.0
++#
++# Unless required by applicable law or agreed to in writing, software
++# distributed under the License is distributed on an "AS IS" BASIS,
++# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++# See the License for the specific language governing permissions and
++# limitations under the License.
++
+ exports_files(glob(["requirements*"]) + [
+     "configure",
+     "configure.py",
+@@ -5,3 +20,149 @@ exports_files(glob(["requirements*"]) + [
+     "AUTHORS",
+     "LICENSE",
+ ])
++
++load("@rules_proto//proto:defs.bzl", "proto_library")
++load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
++load("@com_google_protobuf//bazel:cc_proto_library.bzl", "cc_proto_library")
++load("//tensorflow:tensorflow.bzl", "tf_cc_binary")
++load("//:gflags_switch.bzl", "gflags_switch_dep", "gflags_switch_flag")
++package(default_visibility = ["//visibility:public"],)
++
++# 功能开关分支旗标：默认 "off"（环境变量分支，so/wheel）；predictor_server
++# 经 predictor_server_lib_gflags 依赖边置 "on"（gflag 分支）；测试 gflag
++# 语义可整体打开：--//:gflags_switch_flag=on。
++gflags_switch_flag(
++    name = "gflags_switch_flag",
++    build_setting_default = "off",
++)
++
++config_setting(
++    name = "gflags_switch_on",
++    flag_values = {
++        ":gflags_switch_flag": "on",
++    },
++)
++
++cc_library(
++  name = 'tensorflow_lib',
++  deps = [
++      "//tensorflow/core:tensorflow",
++      "//tensorflow/core:framework",
++      "//tensorflow/core:protos_all_cc",
++      "//tensorflow/core:lib",
++      "//tensorflow/core:core_cpu",
++      "//tensorflow/core:ops",
++      "//tensorflow/core:all_kernels",
++      "//tensorflow/core:tensorflow_opensource",
++      "//tensorflow/cc/saved_model:reader",
++      "//tensorflow/cc/saved_model:loader_lite",
++      "//tensorflow/cc/saved_model:tag_constants",
++      #'//tensorflow/contrib/session_bundle:session_bundle',
++      "//tensorflow/core/profiler:profiler",
++  ],
++  alwayslink = True,
++)
++
++cc_library(
++  name = 'dummy_tf_func',
++  srcs = [
++    'dummy_tf_func.h',
++  ],
++  deps = [
++    ':dummy_tf_utils',
++    ':tensorflow_lib',
++  ],
++  alwayslink = True,
++)
++
++cc_library(
++    name = "dummy_tf_utils",
++    srcs = ["dummy_tf_utils.cc"],
++    hdrs = ["dummy_tf_utils.h"],
++    deps = [
++        "//tensorflow/core:framework",
++    ],
++)
++
++COPTS = [
++    "-D__STDC_FORMAT_MACROS",
++    "-DBTHREAD_USE_FAST_PTHREAD_MUTEX",
++    "-D__const__=__unused__",
++    "-D_GNU_SOURCE",
++    "-DUSE_SYMBOLIZE",
++    "-DNO_TCMALLOC",
++    "-D__STDC_LIMIT_MACROS",
++    "-D__STDC_CONSTANT_MACROS",
++    "-fPIC",
++    "-Wno-unused-parameter",
++    "-fno-omit-frame-pointer",
++] + select({
++    "@brpc//bazel/config:brpc_with_glog": ["-DBRPC_WITH_GLOG=1"],
++    "//conditions:default": ["-DBRPC_WITH_GLOG=0"],
++}) + select({
++    "@brpc//bazel/config:brpc_with_rdma": ["-DBRPC_WITH_RDMA=1"],
++    "//conditions:default": [""],
++})
++
++proto_library(
++    name = "dummy_proto",
++    srcs = [
++        "dummy.proto",
++    ],
++)
++
++cc_proto_library(
++    name = "cc_dummy_proto",
++    deps = [
++        ":dummy_proto",
++    ],
++)
++
++cc_library(
++    name = "predictor_server_lib",
++    srcs = [
++        "predictor_server.cc",
++    ],
++    copts = COPTS,
++    deps = [
++        ":cc_dummy_proto",
++        "@brpc//:brpc",
++        "//:dummy_tf_func",
++        "@com_github_google_gperftools//:tcmalloc"
++    ],
++)
++
++# predictor_server 的编译/链接入口：依赖边 transition 把 //:gflags_switch_flag
++# 置 "on"，整个闭包（含 TF 核心的开关读点）编译为 gflag 分支
++# （--annc / --annc_fused_* / --enable_kdnn 独占，不读环境变量）。
++# so/wheel等其他构建不构建此部分，默认环境变量分支。
++gflags_switch_dep(
++    name = "predictor_server_lib_gflags",
++    dep = ":predictor_server_lib",
++)
++
++cc_binary(
++    name = "predictor_server",
++    deps = [
++        ":predictor_server_lib_gflags",
++    ],
++)
++
++cc_binary(
++    name = "brpc_client",
++    srcs = [
++        "brpc_client.cc",
++    ],
++    copts = COPTS,
++    deps = [
++        ":brpc_client_utils",
++        ":cc_dummy_proto",
++        "@brpc//:brpc",
++    ],
++)
++
++cc_library(
++    name = "brpc_client_utils",
++    srcs = ["brpc_client_utils.cc"],
++    hdrs = ["brpc_client_utils.h"],
++)
 diff --git a/Dockerfile.ci b/Dockerfile.ci
 new file mode 100644
 index 0000000000000000000000000000000000000000..5b9215d4c3ed4a004d707061172cfe9a3024cfb6
@@ -254,6 +427,143 @@ index 0000000000000000000000000000000000000000..52659837bb5e757feef38657d392e0aa
 +        "dep": attr.label(cfg = gflags_switch_transition),
 +    },
 +)
+diff --git a/tensorflow/core/gflags.cc b/tensorflow/core/gflags.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..6e22411c01fa0350e2ff87364bda253bd9783a11
+--- /dev/null
++++ b/tensorflow/core/gflags.cc
+@@ -0,0 +1,45 @@
++/* Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
++
++Licensed under the Apache License, Version 2.0 (the "License");
++you may not use this file except in compliance with the License.
++You may obtain a copy of the License at
++
++    http://www.apache.org/licenses/LICENSE-2.0
++
++Unless required by applicable law or agreed to in writing, software
++distributed under the License is distributed on an "AS IS" BASIS,
++WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++See the License for the specific language governing permissions and
++limitations under the License.
++==============================================================================*/
++
++#ifdef KDNN_SWITCH_GFLAGS
++
++#include "gflags/gflags.h"
++
++// ANNC graph optimizations（annc 总开关对应 ANNC_FUSED_ALL，其余对应
++// ANNC_FUSED_* 环境变量）。
++DEFINE_bool(annc, false, "Enable all ANNC fused graph optimizations.");
++DEFINE_bool(annc_fused_sps_stitch, false,
++            "Enable fused sparse dynamic stitch.");
++DEFINE_bool(annc_fused_sps_stitch_reduce, false,
++            "Enable fused sparse dynamic stitch reduce.");
++DEFINE_bool(annc_fused_sps_reduce, false,
++            "Enable fused sparse segment reduce.");
++DEFINE_bool(annc_fused_emb_padding, false, "Enable fused embedding padding.");
++DEFINE_bool(annc_fused_emb_padding_fast, false,
++            "Enable fused embedding padding (fast path).");
++DEFINE_bool(annc_fused_sps_select, false, "Enable fused sparse select.");
++DEFINE_bool(annc_fused_gather, false, "Enable fused gather.");
++DEFINE_bool(annc_fused_sps_reshape, false, "Enable fused sparse reshape.");
++DEFINE_bool(annc_fused_emb_actionid_gather, false,
++            "Enable fused embedding action_id gather.");
++DEFINE_bool(annc_fused_sps_reduce_nonzero, false,
++            "Enable fused sparse segment reduce nonzero.");
++DEFINE_bool(annc_fused_flashattn_fwd, false,
++            "Enable fused flash attention forward.");
++
++// KDNN custom operations（enable_kdnn 对应 TF_ENABLE_KDNN_OPTS 环境变量）。
++DEFINE_bool(enable_kdnn, true, "Enable KDNN custom operations.");
++
++#endif  // KDNN_SWITCH_GFLAGS
+diff --git a/tensorflow/core/gflags_test.cc b/tensorflow/core/gflags_test.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..bad06bc9a0097f2e1a58f62cede341c1425ed553
+--- /dev/null
++++ b/tensorflow/core/gflags_test.cc
+@@ -0,0 +1,80 @@
++/* Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
++
++Licensed under the Apache License, Version 2.0 (the "License");
++you may not use this file except in compliance with the License.
++You may obtain a copy of the License at
++
++    http://www.apache.org/licenses/LICENSE-2.0
++
++Unless required by applicable law or agreed to in writing, software
++distributed under the License is distributed on an "AS IS" BASIS,
++WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++See the License for the specific language governing permissions and
++limitations under the License.
++==============================================================================*/
++
++#include "tensorflow/core/platform/test.h"
++
++#ifdef KDNN_SWITCH_GFLAGS
++#include <string>
++
++#include "gflags/gflags.h"
++
++DECLARE_bool(annc);
++DECLARE_bool(annc_fused_sps_stitch);
++DECLARE_bool(annc_fused_sps_stitch_reduce);
++DECLARE_bool(annc_fused_sps_reduce);
++DECLARE_bool(annc_fused_emb_padding);
++DECLARE_bool(annc_fused_emb_padding_fast);
++DECLARE_bool(annc_fused_sps_select);
++DECLARE_bool(annc_fused_gather);
++DECLARE_bool(annc_fused_sps_reshape);
++DECLARE_bool(annc_fused_emb_actionid_gather);
++DECLARE_bool(annc_fused_sps_reduce_nonzero);
++DECLARE_bool(annc_fused_flashattn_fwd);
++DECLARE_bool(enable_kdnn);
++#endif  // KDNN_SWITCH_GFLAGS
++
++namespace tensorflow {
++namespace {
++
++#ifdef KDNN_SWITCH_GFLAGS
++
++TEST(KdnnGflagsSwitchTest, Defaults) {
++  EXPECT_FALSE(FLAGS_annc);
++  EXPECT_FALSE(FLAGS_annc_fused_sps_stitch);
++  EXPECT_FALSE(FLAGS_annc_fused_sps_stitch_reduce);
++  EXPECT_FALSE(FLAGS_annc_fused_sps_reduce);
++  EXPECT_FALSE(FLAGS_annc_fused_emb_padding);
++  EXPECT_FALSE(FLAGS_annc_fused_emb_padding_fast);
++  EXPECT_FALSE(FLAGS_annc_fused_sps_select);
++  EXPECT_FALSE(FLAGS_annc_fused_gather);
++  EXPECT_FALSE(FLAGS_annc_fused_sps_reshape);
++  EXPECT_FALSE(FLAGS_annc_fused_emb_actionid_gather);
++  EXPECT_FALSE(FLAGS_annc_fused_sps_reduce_nonzero);
++  EXPECT_FALSE(FLAGS_annc_fused_flashattn_fwd);
++  EXPECT_TRUE(FLAGS_enable_kdnn);
++}
++
++TEST(KdnnGflagsSwitchTest, CommandLineOption) {
++  gflags::FlagSaver flag_saver;
++
++  gflags::SetCommandLineOption("annc_fused_gather", "true");
++  EXPECT_TRUE(FLAGS_annc_fused_gather);
++
++  gflags::SetCommandLineOption("enable_kdnn", "false");
++  EXPECT_FALSE(FLAGS_enable_kdnn);
++
++  EXPECT_FALSE(FLAGS_annc);
++}
++
++#else
++
++TEST(KdnnGflagsSwitchTest, EnvBranchSkipped) {
++  GTEST_SKIP() << "KDNN_SWITCH_GFLAGS off: env-var branch, no gflags";
++}
++
++#endif  // KDNN_SWITCH_GFLAGS
++
++}  // namespace
++}  // namespace tensorflow
 diff --git a/tensorflow/dtensor/mlir/shape_utils.cc b/tensorflow/dtensor/mlir/shape_utils.cc
 index 27f9fc5f7f0a7037bba4ab12607387fc9d0804ae..6ab204539854f4efb00fa9b16b6ef5467abbcb56 100644
 --- a/tensorflow/dtensor/mlir/shape_utils.cc
@@ -3168,6 +3478,7 @@ index 0000000000000000000000000000000000000000..04d12043ed24834cf26787ba10801db0
 +
 +if __name__ == "__main__":
 +    sys.exit(main())
+
 diff --git a/tensorflow/feature_copts.bzl b/tensorflow/feature_copts.bzl
 new file mode 100644
 --- /dev/null

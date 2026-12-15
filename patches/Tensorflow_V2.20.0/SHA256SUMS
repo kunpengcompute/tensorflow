@@ -1,4 +1,4 @@
-170057d6c3ade12437f630a61c1a55eaf21c77b476bed61e8152faec0f605970  feature/0001-tensorflow_2.20.0-common.patch
-5276ae7268fb59b9329e8f4ea41147a98cfd76ce36718bf5ea90940b838c7b09  feature/0002-tensorflow_2.20.0-kdnn.patch
-f38bf85101a2a6c20927478e041ee15ff085ad69bc093d2f8b844aecc006c312  feature/0003-tensorflow_2.20.0-annc.patch
+4260c244ef59810723ffe081db744585baf567aa2c376e8b4214fa3f4bb82657  feature/0001-tensorflow_2.20.0-common.patch
+e5ce4349f48d39ca9e230d9f5b742f31e87ae0491facd844bd711aadff52e7be  feature/0002-tensorflow_2.20.0-kdnn.patch
+e9c68e814a122c6967664e49e6287fc4689385d808ec8021a4dd2e779295db27  feature/0003-tensorflow_2.20.0-annc.patch
 a29098789266f4eadaea20492695bd1f0fdc4470950e2c52179178a51eb75f24  feature/0004-tensorflow_2.20.0-kembedding.patch
