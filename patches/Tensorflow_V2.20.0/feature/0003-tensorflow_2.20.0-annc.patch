@@ -2422,10 +2422,10 @@ index 0000000000000000000000000000000000000000..c7f646e73c6990a48125d433599133af
 +#endif  // ANNC_TF_GRAPH_OPT_H_
 diff --git a/tensorflow/core/grappler/optimizers/graph_optimizer/graph_opt_test.cc b/tensorflow/core/grappler/optimizers/graph_optimizer/graph_opt_test.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..e1c2298df0571d9e9dc750efc965fc562069fbcc
+index 0000000000000000000000000000000000000000..c58fbb8bd3b7d452b863d9abb6c86affccc12e71
 --- /dev/null
 +++ b/tensorflow/core/grappler/optimizers/graph_optimizer/graph_opt_test.cc
-@@ -0,0 +1,1589 @@
+@@ -0,0 +1,1609 @@
 +/* Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 +
 +Licensed under the Apache License, Version 2.0 (the "License");
@@ -3582,7 +3582,10 @@ index 0000000000000000000000000000000000000000..e1c2298df0571d9e9dc750efc965fc56
 +}
 +
 +// Same cast guard as above, but for KPFusedEmbeddingPaddingFastRewriter, which
-+// reaches the Cast through StridedSlice(Shape(Reshape(...))).
++// reaches the Cast through StridedSlice(Shape(Reshape(...))). Shape inference
++// runs on the intact graph so check_input_dims() passes, then cast's input is
++// stripped to prove the input_size guard is what prevents the out-of-bounds
++// access at cast->input(0).
 +TEST_F(GraphOptTest, KPFusedEmbeddingPaddingFastCastZeroInputNoCrash) {
 +  setenv("ANNC_FUSED_EMD_PADDING_FAST", "1", 1);
 +
@@ -3619,15 +3622,22 @@ index 0000000000000000000000000000000000000000..e1c2298df0571d9e9dc750efc965fc56
 +
 +  GraphDef graph;
 +  TF_ASSERT_OK(s.ToGraphDef(&graph));
++
++  GrapplerItem item;
++  item.graph = graph;
++  GraphProperties props(item);
++  TF_ASSERT_OK(props.InferStatically(
++      /*assume_valid_feeds=*/false,
++      /*aggressive_shape_inference=*/false,
++      /*include_input_tensor_values=*/true,
++      /*include_output_tensor_values=*/true));
++
 +  for (int i = 0; i < graph.node_size(); ++i) {
 +    if (graph.node(i).name() == "cast") {
 +      graph.mutable_node(i)->clear_input();
 +    }
 +  }
 +
-+  GrapplerItem item;
-+  item.graph = graph;
-+  GraphProperties props(item);
 +  const int node_count_before = graph.node_size();
 +  annc::run_graph_optimization(&graph, props);  // must not crash
 +  EXPECT_EQ(graph.node_size(), node_count_before);
@@ -3636,6 +3646,9 @@ index 0000000000000000000000000000000000000000..e1c2298df0571d9e9dc750efc965fc56
 +
 +// A StridedSlice operand of the Gather pattern without inputs. The rewriter
 +// used to dereference strided_slice->input(1) after checking only the op type.
++// Shape inference runs on the intact graph so check_input_dims() passes, then
++// the slice's inputs are stripped to prove the input_size guard is what
++// prevents the out-of-bounds access.
 +TEST_F(GraphOptTest, KPFusedGatherStridedSliceZeroInputNoCrash) {
 +  setenv("ANNC_FUSED_GATHER", "1", 1);
 +
@@ -3658,15 +3671,22 @@ index 0000000000000000000000000000000000000000..e1c2298df0571d9e9dc750efc965fc56
 +
 +  GraphDef graph;
 +  TF_ASSERT_OK(s.ToGraphDef(&graph));
++
++  GrapplerItem item;
++  item.graph = graph;
++  GraphProperties props(item);
++  TF_ASSERT_OK(props.InferStatically(
++      /*assume_valid_feeds=*/false,
++      /*aggressive_shape_inference=*/false,
++      /*include_input_tensor_values=*/true,
++      /*include_output_tensor_values=*/true));
++
 +  for (int i = 0; i < graph.node_size(); ++i) {
 +    if (graph.node(i).name() == "slice") {
 +      graph.mutable_node(i)->clear_input();
 +    }
 +  }
 +
-+  GrapplerItem item;
-+  item.graph = graph;
-+  GraphProperties props(item);
 +  const int node_count_before = graph.node_size();
 +  annc::run_graph_optimization(&graph, props);  // must not crash
 +  EXPECT_EQ(graph.node_size(), node_count_before);
