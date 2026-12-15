@@ -952,7 +952,8 @@ class KPFusedGatherRewriter : public PatternRewriter {
                   unique_1->input_size() == 1)
     const NodeDef* strided_slice = get_node(unique_1->input(0));
     CHECK_NODE_OK(strided_slice != nullptr &&
-                  IsStridedSlice(*strided_slice))  // input:1 2
+                  IsStridedSlice(*strided_slice) &&
+                  strided_slice->input_size() == 4)  // input:1 2
     CHECK_NODE_OK(check_int_attr(strided_slice, "shrink_axis_mask", 2))
     CHECK_NODE_OK(check_int_attr(strided_slice, "begin_mask", 1))
     CHECK_NODE_OK(check_int_attr(strided_slice, "end_mask", 1))
