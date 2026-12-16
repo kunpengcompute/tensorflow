@@ -987,10 +987,14 @@ TEST_F(GraphOptTest, KPFusedSparseDynamicStitchZeroInputNoCrash) {
   EXPECT_EQ(CountOp(graph, "KPFusedSparseDynamicStitch"), 0);
 
   unsetenv("ANNC_FUSED_SPS_STITCH");
-  setenv("ANNC_FUSED_SPS_STITCH_REDUCE", "1", 1);
-  annc::run_graph_optimization(&graph, props);  // must not crash
-  EXPECT_EQ(graph.node_size(), node_count_before);
-  EXPECT_EQ(CountOp(graph, "KPFusedSparseDynamicStitch"), 0);
+  // The Reduce rewriter is only registered when the CPU supports SVE, so the
+  // assertions below would be vacuous elsewhere (e.g. x86 CI).
+  if (annc::RuntimeSveSupported()) {
+    setenv("ANNC_FUSED_SPS_STITCH_REDUCE", "1", 1);
+    annc::run_graph_optimization(&graph, props);  // must not crash
+    EXPECT_EQ(graph.node_size(), node_count_before);
+    EXPECT_EQ(CountOp(graph, "KPFusedSparseDynamicStitch"), 0);
+  }
 }
 
 // A Reshape without inputs: IsReshape() only checks the op type, so the
@@ -1147,6 +1151,183 @@ TEST_F(GraphOptTest, KPFusedEmbeddingPaddingCastZeroInputNoCrash) {
   annc::run_graph_optimization(&graph, props);  // must not crash
   EXPECT_EQ(graph.node_size(), node_count_before);
   EXPECT_EQ(CountOp(graph, "KPFusedEmbeddingPadding"), 0);
+}
+
+// Same cast guard as above, but for KPFusedEmbeddingPaddingFastRewriter, which
+// reaches the Cast through StridedSlice(Shape(Reshape(...))). Shape inference
+// runs on the intact graph so check_input_dims() passes, then cast's input is
+// stripped to prove the input_size guard is what prevents the out-of-bounds
+// access at cast->input(0).
+TEST_F(GraphOptTest, KPFusedEmbeddingPaddingFastCastZeroInputNoCrash) {
+  setenv("ANNC_FUSED_EMD_PADDING_FAST", "1", 1);
+
+  Scope s = Scope::NewRootScope();
+  Output shape_input = Placeholder(s.WithOpName("shape_input"), DT_INT64,
+                                   Placeholder::Shape({2}));
+  Output data = Placeholder(s.WithOpName("data"), DT_FLOAT,
+                            Placeholder::Shape({150, 10}));
+  Output input_rows = Placeholder(s.WithOpName("input_rows"), DT_INT32);
+  Output reshape_sizes = Placeholder(s.WithOpName("reshape_sizes"), DT_INT32,
+                                     Placeholder::Shape({2}));
+
+  Output cast = Cast(s.WithOpName("cast"), shape_input, DT_INT32);
+  Output begin = Const(s.WithOpName("begin"), {0});
+  Output end = Const(s.WithOpName("end"), {1});
+  Output strides = Const(s.WithOpName("strides"), {1});
+  Output slice = StridedSlice(s.WithOpName("slice"), cast, begin, end, strides,
+                              StridedSlice::Attrs().ShrinkAxisMask(1));
+  Output sub = Sub(s.WithOpName("sub"), slice, input_rows);
+  Output pack_right = Const(s.WithOpName("pack_right"), 10);
+  Output pack = Stack(s.WithOpName("pack"), {sub, pack_right});
+  Output fill_value = Const(s.WithOpName("fill_value"), 0.0f);
+  Output fill = Fill(s.WithOpName("fill"), pack, fill_value);
+  Output axis0 = Const(s.WithOpName("axis0"), 0);
+  Output concat = Concat(s.WithOpName("concat"), {data, fill}, axis0);
+  Output reshape = Reshape(s.WithOpName("reshape"), concat, reshape_sizes);
+  Output reshape_shape = Shape(s.WithOpName("reshape_shape"), reshape);
+  Output slice_begin = Const(s.WithOpName("slice_begin"), {0});
+  Output slice_end = Const(s.WithOpName("slice_end"), {1});
+  Output slice_strides = Const(s.WithOpName("slice_strides"), {1});
+  Output slice2 = StridedSlice(s.WithOpName("slice2"), reshape_shape,
+                               slice_begin, slice_end, slice_strides,
+                               StridedSlice::Attrs().ShrinkAxisMask(1));
+
+  GraphDef graph;
+  TF_ASSERT_OK(s.ToGraphDef(&graph));
+
+  GrapplerItem item;
+  item.graph = graph;
+  GraphProperties props(item);
+  TF_ASSERT_OK(props.InferStatically(
+      /*assume_valid_feeds=*/false,
+      /*aggressive_shape_inference=*/false,
+      /*include_input_tensor_values=*/true,
+      /*include_output_tensor_values=*/true));
+
+  for (int i = 0; i < graph.node_size(); ++i) {
+    if (graph.node(i).name() == "cast") {
+      graph.mutable_node(i)->clear_input();
+    }
+  }
+
+  const int node_count_before = graph.node_size();
+  annc::run_graph_optimization(&graph, props);  // must not crash
+  EXPECT_EQ(graph.node_size(), node_count_before);
+  EXPECT_EQ(CountOp(graph, "KPFusedEmbeddingPaddingFast"), 0);
+}
+
+// A StridedSlice operand of the Gather pattern without inputs. The rewriter
+// used to dereference strided_slice->input(1) after checking only the op type.
+// Shape inference runs on the intact graph so check_input_dims() passes, then
+// the slice's inputs are stripped to prove the input_size guard is what
+// prevents the out-of-bounds access.
+TEST_F(GraphOptTest, KPFusedGatherStridedSliceZeroInputNoCrash) {
+  setenv("ANNC_FUSED_GATHER", "1", 1);
+
+  Scope s = Scope::NewRootScope();
+  Output data = Placeholder(s.WithOpName("data"), DT_FLOAT,
+                            Placeholder::Shape({50, 12}));
+  Output slice_input = Placeholder(s.WithOpName("slice_input"), DT_INT64,
+                                   Placeholder::Shape({3, 2}));
+  Output begin = Const(s.WithOpName("begin"), {0, 1});
+  Output end = Const(s.WithOpName("end"), {3, 3});
+  Output strides = Const(s.WithOpName("strides"), {1, 1});
+  Output slice = StridedSlice(
+      s.WithOpName("slice"), slice_input, begin, end, strides,
+      StridedSlice::Attrs().BeginMask(1).EndMask(1).ShrinkAxisMask(2));
+  auto unique1 = Unique(s.WithOpName("unique1"), slice);
+  auto unique2 = Unique(s.WithOpName("unique2"), unique1.y);
+  Output axis = Const(s.WithOpName("axis"), 0);
+  Output gather1 = GatherV2(s.WithOpName("gather1"), data, unique2.y, axis);
+  Output gather2 = GatherV2(s.WithOpName("gather2"), gather1, unique2.idx, axis);
+
+  GraphDef graph;
+  TF_ASSERT_OK(s.ToGraphDef(&graph));
+
+  GrapplerItem item;
+  item.graph = graph;
+  GraphProperties props(item);
+  TF_ASSERT_OK(props.InferStatically(
+      /*assume_valid_feeds=*/false,
+      /*aggressive_shape_inference=*/false,
+      /*include_input_tensor_values=*/true,
+      /*include_output_tensor_values=*/true));
+
+  for (int i = 0; i < graph.node_size(); ++i) {
+    if (graph.node(i).name() == "slice") {
+      graph.mutable_node(i)->clear_input();
+    }
+  }
+
+  const int node_count_before = graph.node_size();
+  annc::run_graph_optimization(&graph, props);  // must not crash
+  EXPECT_EQ(graph.node_size(), node_count_before);
+  EXPECT_EQ(CountOp(graph, "KPFusedGather"), 0);
+}
+
+// The second Reshape of the SparseSelect pattern (reshape_2) without inputs.
+// KPFusedSparseSelectZeroInputNoCrash stops at reshape_1 (the Reshape feeding
+// equal_1), so this case keeps the left branch intact and strips reshape_c,
+// which is the Reshape operand of the Equal feeding select_2.
+TEST_F(GraphOptTest, KPFusedSparseSelectReshape2ZeroInputNoCrash) {
+  setenv("ANNC_FUSED_SPS_SELECT", "1", 1);
+
+  Scope s = Scope::NewRootScope();
+  Output input_a = Placeholder(s.WithOpName("input_a"), DT_INT32,
+                               Placeholder::Shape({10, 10}));
+  Output input_b = Placeholder(s.WithOpName("input_b"), DT_INT32,
+                               Placeholder::Shape({10, 10}));
+  Output input_c = Placeholder(s.WithOpName("input_c"), DT_INT32,
+                               Placeholder::Shape({10, 10}));
+
+  Output reshape_a = Reshape(s.WithOpName("reshape_a"), input_a, {-1, 1});
+  Output reshape_b = Reshape(s.WithOpName("reshape_b"), input_b, {-1, 1});
+  Output reshape_c = Reshape(s.WithOpName("reshape_c"), input_c, {-1, 1});
+
+  Output greater_value = Const(s.WithOpName("greater_value"), 0);
+  Output greater_a =
+      Greater(s.WithOpName("greater_a"), reshape_a, greater_value);
+  Output cast_a = Cast(s.WithOpName("cast_a"), greater_a, DT_FLOAT);
+
+  Output shape_a = Shape(s.WithOpName("shape_a"), cast_a);
+  Output fill_value = Const(s.WithOpName("fill_value"), 1.0f);
+  Output fill_a = Fill(s.WithOpName("fill_a"), shape_a, fill_value);
+
+  Output equal1_value = Const(s.WithOpName("equal1_value"), 4563);
+  Output equal2_value = Const(s.WithOpName("equal2_value"), 10831);
+  Output equal_1 = Equal(s.WithOpName("equal_1"), reshape_b, equal1_value);
+  Output equal_2 = Equal(s.WithOpName("equal_2"), reshape_b, equal2_value);
+
+  Output select_1 = SelectV2(s.WithOpName("select_1"), equal_2, fill_a, cast_a);
+  Output select_0 = SelectV2(s.WithOpName("select_0"), equal_1, fill_a, select_1);
+
+  Output shape_reshape_a1 = Shape(s.WithOpName("shape_reshape_a1"), reshape_a);
+  Output fill_div = Fill(s.WithOpName("fill_div"), shape_reshape_a1, fill_value);
+  Output div_const = Const(s.WithOpName("div_const"), 1.0f);
+  Output realdiv = RealDiv(s.WithOpName("realdiv"), fill_div, div_const);
+
+  Output equal3_value = Const(s.WithOpName("equal3_value"), 3);
+  Output equal_3 = Equal(s.WithOpName("equal_3"), reshape_c, equal3_value);
+  Output select_2 = SelectV2(s.WithOpName("select_2"), equal_3, realdiv, fill_div);
+
+  Output axis_neg1 = Const(s.WithOpName("axis_neg1"), -1);
+  Output concat = Concat(s.WithOpName("concat"), {select_0, select_2}, axis_neg1);
+
+  GraphDef graph;
+  TF_ASSERT_OK(s.ToGraphDef(&graph));
+  for (int i = 0; i < graph.node_size(); ++i) {
+    if (graph.node(i).name() == "reshape_c") {
+      graph.mutable_node(i)->clear_input();
+    }
+  }
+
+  GrapplerItem item;
+  item.graph = graph;
+  GraphProperties props(item);
+  const int node_count_before = graph.node_size();
+  annc::run_graph_optimization(&graph, props);  // must not crash
+  EXPECT_EQ(graph.node_size(), node_count_before);
+  EXPECT_EQ(CountOp(graph, "KPFusedSparseSelect"), 0);
 }
 
 // ANNCAnyFusionEnabled must reflect the ANNC_FUSED_* environment: false when
