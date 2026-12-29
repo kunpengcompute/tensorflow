@@ -184,7 +184,7 @@ The software architecture of ANNC static graph fusion is shown in [Figure 5](#fi
 
 **Figure 5**  Software architecture of ANNC static graph fusion<a name="fig4919356463"></a>
 
-![Software architecture of ANNC static graph fusion](figures/ANNC-static-graph-fusion-architecture.png "Software architecture of ANNC static graph fusion")
+![Software architecture of ANNC static graph fusion](./figures/Software%20architecture%20of%20ANNC%20static%20graph%20fusion%20FlashAttentionForward%20.png)
 
 ### Specifications
 

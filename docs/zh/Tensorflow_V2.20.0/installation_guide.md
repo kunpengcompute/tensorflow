@@ -2,13 +2,20 @@
 
 本文档介绍鲲鹏平台上TensorFlow V2.20.0版本的安装流程，涵盖准备构建环境、准备TensorFlow源码、构建TensorFlow产物与验证特性，以及故障案例，适用于需要在鲲鹏服务器上安装并使用TensorFlow的用户。
 
-## 准备构建环境
+## 环境要求
 
 当前维护版本的构建环境如下所示。
 
-| 项目 | 版本或要求 |
+表1 硬件要求
+
+|项目|要求|
+|---|---|
+|CPU | 鲲鹏950 7592C处理器 |
+
+表2 软件要求
+
+| 项目 | 要求 |
 | --- | --- |
-| CPU | 鲲鹏950 7592C处理器 |
 | OS | openEuler 24.03 LTS SP3 |
 | GCC/G++ | 12.3.1 |
 | Bazel | 7.4.1 |
@@ -373,7 +380,7 @@ ANNC静态图融合代码已经包含在`kdnn-annc`和`full-default`特性组合
    tensorflow-2.20.0.dev0+selfbuilt-cp311-cp311-linux_aarch64.whl
    ```
 
-### 安装tensorflow pip包
+### 安装TensorFlow pip包
 
 ```bash
 pip install bazel-bin/tensorflow/tools/pip_package/wheel_house/tensorflow-2.20.0.dev0+selfbuilt-cp311-cp311-linux_aarch64.whl
@@ -389,7 +396,7 @@ pip install bazel-bin/tensorflow/tools/pip_package/wheel_house/tensorflow-2.20.0
 
 #### 环境要求
 
-除“[准备构建环境](#准备构建环境)”的基础依赖外，GPU版本还需要以下环境。
+除“[准备构建环境](#环境要求)”的基础依赖外，GPU版本还需要以下环境。
 
 | 项目 | 版本或要求 |
 | --- | --- |
@@ -623,7 +630,7 @@ NVIDIA保证CUDA同大版本（12.x）内的nvrtc-builtins库二进制向下兼�
     python3 -c "import tensorflow; print(tensorflow.sysconfig.get_lib())"
     ```
 
-执行上述命令后，不会再报错，可以正常输出tensorflow系统路径。
+执行上述命令后，不会再报错，可以正常输出TensorFlow系统路径。
 
 ## 修订记录
 
