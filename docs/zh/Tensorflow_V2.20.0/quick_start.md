@@ -150,15 +150,13 @@
      python3 -c "import tensorflow; print(tensorflow.sysconfig.get_lib())"
      ```
 
-如果在编译过程中遇到任何问题，请参见《[TensorFlow移植指南](https://www.hikunpeng.com/document/detail/zh/SRA/ecosystemEnable/TensorFlow/kunpengtensorflow_02_0001.html)》。
-
 ## 运行推理服务
 
 鲲鹏TensorFlow可以作为TensorFlow依赖，集成到推理服务中。当前版本支持基于开源TensorFlow Serving，构建在线推理服务。
 
 ### TensorFlow Serving
 
-使用前需基于本仓库生成的完整TensorFlow源码编译TensorFlow Serving。完整流程请参见《[安装指南](./installation_guide.md#构建tensorflow-serving)》。
+使用前需基于本仓库生成的完整TensorFlow源码编译TensorFlow Serving。完整流程请参见《安装指南》中的[构建TensorFlow Serving](./installation_guide.md#构建tensorflow-serving)章节。
 
 #### 使用KDNN算子优化
 
